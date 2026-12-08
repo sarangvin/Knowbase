@@ -416,7 +416,7 @@
 @media (min-width: 600px) { .save-overlay { align-items: center; } }
 @keyframes save-fade { from { opacity: 0; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
 @keyframes save-rise { from { opacity: 0; transform: translateY(24px) scale(0.96); filter: blur(6px); } }
-.save-badge svg { animation: ob-icon-in 0.4s 0.12s cubic-bezier(.2,.7,.1,1) both; }
+.save-badge svg { animation: ob-icon-in 0.4s 0.12s cubic-bezier(.2,.7,.1,1) backwards; }
 @media (prefers-reduced-motion: reduce) { .save-overlay, .save-card { animation: none; } }
 
 /* Writing a typed topic for a visitor. */
@@ -466,14 +466,16 @@
 
 /* ── the reader's small motions (same rules as the homepage) ── */
 /* A new note's title is uncovered top to bottom; the text under it rises in. */
-.preview-note-title { animation: ob-mask-in 0.55s cubic-bezier(.2,.7,.1,1) both; }
+.preview-note-title { animation: ob-mask-in 0.55s cubic-bezier(.2,.7,.1,1) backwards; }
 .preview-note > :not(.preview-note-title):not(.preview-next) {
-  animation: ob-rise-in 0.5s 0.12s cubic-bezier(.2,.7,.1,1) both;
+  animation: ob-rise-in 0.5s 0.12s cubic-bezier(.2,.7,.1,1) backwards;
 }
 @keyframes ob-mask-in { from { clip-path: inset(0 0 100% 0); transform: translateY(10px); } to { clip-path: inset(-20px -20px -20px -20px); } }
 @keyframes ob-rise-in { from { opacity: 0; transform: translateY(14px); } }
 /* The path's steps arrive one after another, the first time it shows. */
-.preview-path .lp-step { animation: ob-rise-in 0.45s calc(min(var(--i, 0), 8) * 70ms + 0.2s) cubic-bezier(.2,.7,.1,1) both; }
+/* backwards, not both: once in, a step lets go of the animation (and its
+   compositor layer); Chrome sometimes left a held layer half-painted. */
+.preview-path .lp-step { animation: ob-rise-in 0.45s calc(min(var(--i, 0), 8) * 70ms + 0.2s) cubic-bezier(.2,.7,.1,1) backwards; }
 /* The note you just finished: its tick lands with a pulse. */
 .preview-path .lp-step.is-just-done .lp-node { animation: ob-confirm 0.7s ease-out; }
 .preview-path .lp-step.is-just-done .lp-node svg { animation: ob-icon-in 0.4s cubic-bezier(.2,.7,.1,1); }
