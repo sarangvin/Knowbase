@@ -4,7 +4,8 @@
 // Built to a few rules (from the homepage rework, Dec 2026):
 //   - Depth in three planes: far (sky, moon, hills), mid (the hill with the
 //     burrow, the note standing on it), close (grass that overlaps the rest).
-//     Each plane moves at its own speed as the page scrolls.
+//     The sky moves at its own speed as the page scrolls; the hill and the
+//     grass on it move together, so the ground never comes apart.
 //   - One light source. The moon is up and to the right, so every rim light
 //     is on the right and every shadow falls down and to the left, the note's
 //     included.
@@ -136,7 +137,7 @@ export function HeroScene({ s, scroller }: { s: Showcase; scroller: RefObject<HT
       </div>
 
       {/* close: grass that overlaps everything behind it */}
-      <div className="hs-layer hs-close" data-depth="-0.08">
+      <div className="hs-layer hs-close" data-depth="0.15">
         <svg viewBox="0 0 1440 760" preserveAspectRatio="xMidYMax slice">
           <path d="M-20 760 L -20 712 C 300 700 600 718 900 708 C 1100 702 1300 712 1460 706 L1460 760 Z" fill="#162211" />
           {BLADES.map((b, i) => (

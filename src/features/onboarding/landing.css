@@ -138,7 +138,11 @@
   -webkit-backdrop-filter: saturate(1.4) blur(12px);
   border-bottom: 1px solid var(--divider);
 }
-.hp-header-row { display: flex; align-items: center; justify-content: space-between; height: 62px; }
+/* Full width, like the scene under it, rather than in the page's column. */
+.hp-header-row {
+  display: flex; align-items: center; justify-content: space-between; height: 62px;
+  max-width: none; padding-inline: clamp(20px, 3vw, 40px);
+}
 .hp-header-actions { display: flex; gap: 8px; align-items: center; }
 .hp-brand {
   display: inline-flex; align-items: center; gap: 9px;
