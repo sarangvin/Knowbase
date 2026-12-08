@@ -289,3 +289,17 @@
 }
 
 :root[data-theme='light'] .quiz-coins { color: hsl(36 85% 36%); }
+
+/* The right answer lands with a pulse, and its tick crossfades in rather
+   than popping (the homepage's quiz does the same). */
+.quiz-option.is-answer:not(.is-golden) { animation: quiz-confirm 0.65s ease-out; }
+.quiz-option.is-answer svg, .quiz-option.is-wrong svg { animation: quiz-icon-in 0.35s cubic-bezier(.2,.7,.1,1); }
+@keyframes quiz-confirm {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--text-success) 55%, transparent); transform: scale(1); }
+  30% { transform: scale(1.02); }
+  100% { box-shadow: 0 0 0 14px transparent; transform: scale(1); }
+}
+@keyframes quiz-icon-in { from { opacity: 0; transform: scale(0.4); filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .quiz-option.is-answer, .quiz-option.is-answer svg, .quiz-option.is-wrong svg { animation: none; }
+}

@@ -11,51 +11,57 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* The three hues the palette is built from. --soil-h warms every surface;
-     keeping saturation low on it is what stops the app reading as sepia. */
-  --soil-h: 26;
-  --accent-h: 24;   /* carrot */
-  --blush-h: 344;   /* rabbit ear */
+  /* The owner's carrot board (Dec 2026), the same palette as the homepage:
+       #463c3a  #a07e6c  #a59794  #f7a06a  #f47c45  #c84516  #9aab45  #344f26
+     weathered-wood taupes for the surfaces, carrot for the one accent, leaf
+     greens for anything "right". The hues below are taken from it, so the
+     few colours written as hsl(var(--soil-h) ...) elsewhere still match. */
+  --soil-h: 10;
+  --accent-h: 19;   /* carrot, #f47c45 */
+  --blush-h: 344;
 
-  --accent: hsl(var(--accent-h) 88% 58%);
-  --accent-hover: hsl(var(--accent-h) 92% 65%);
-  --accent-soft: hsl(var(--accent-h) 88% 58% / 0.14);
-  --accent-line: hsl(var(--accent-h) 70% 50% / 0.55);
-  /* The glow under an active tab / the burrow mouth on the landing page. */
-  --accent-glow: hsl(var(--accent-h) 90% 55% / 0.28);
+  --accent: #f47c45;
+  --accent-hover: #f7a06a;
+  --accent-soft: rgb(244 124 69 / 0.14);
+  --accent-line: rgb(244 124 69 / 0.5);
+  /* The glow under an active tab / the burrow mouth. */
+  --accent-glow: rgb(244 124 69 / 0.25);
   /* Links are sand, not carrot. A dense note or a dashboard table is mostly
      wikilinks, and at full accent strength every one of them competed with
      the actual buttons — the carrot has to stay the colour of "do this". */
-  --link: hsl(34 62% 71%);
-  --link-hover: hsl(30 80% 76%);
+  --link: #e4c2a9;
+  --link-hover: #f7a06a;
 
-  --bg-primary: hsl(var(--soil-h) 12% 10%);
-  --bg-secondary: hsl(var(--soil-h) 13% 8%);
-  --bg-sidebar: hsl(var(--soil-h) 14% 7%);
-  --bg-elevated: hsl(var(--soil-h) 11% 15%);
-  --bg-hover: hsl(var(--soil-h) 11% 18%);
-  --bg-active: hsl(var(--soil-h) 12% 22%);
-  --bg-modal: hsl(var(--soil-h) 12% 12%);
+  --bg-primary: #221c1a;
+  --bg-secondary: #1d1816;
+  --bg-sidebar: #1a1513;
+  --bg-elevated: #322a28;
+  --bg-hover: #3d3432;
+  --bg-active: #463c3a;
+  --bg-modal: #2a2321;
   /* The deepest tone — used where the UI should read as "further down". */
-  --bg-deep: hsl(var(--soil-h) 16% 5%);
+  --bg-deep: #151110;
 
-  /* Fur and parchment, not pure greys: neutral text on warm surfaces looks
-     faintly blue by contrast. */
-  --text-normal: hsl(30 22% 90%);
-  --text-muted: hsl(var(--soil-h) 12% 65%);
-  --text-faint: hsl(var(--soil-h) 10% 46%);
-  --text-on-accent: hsl(var(--soil-h) 40% 8%);
-  --text-error: hsl(354 72% 67%);
-  --text-success: hsl(140 42% 60%);
+  --text-normal: #f5ede7;
+  --text-muted: #a59794;
+  --text-faint: #85776f;
+  --text-on-accent: #1d1816;
+  --text-error: #f07a5c;
+  --text-success: #9aab45;
 
-  --border: hsl(var(--soil-h) 12% 19%);
-  --border-strong: hsl(var(--soil-h) 13% 26%);
-  --divider: hsl(var(--soil-h) 12% 15%);
+  --border: #3e3532;
+  --border-strong: #554946;
+  --divider: #2e2725;
 
-  /* Blush rather than the accent: tags are labels, not actions, and giving
-     them the carrot made every note look full of buttons. */
-  --tag-bg: hsl(var(--blush-h) 60% 62% / 0.16);
-  --tag-text: hsl(var(--blush-h) 72% 78%);
+  /* Wood rather than the accent: tags are labels, not actions. */
+  --tag-bg: rgb(160 126 108 / 0.2);
+  --tag-text: #d6b6a2;
+
+  /* The rest of the board, for the odd place that wants it. */
+  --leaf: #9aab45;
+  --leaf-deep: #344f26;
+  --wood: #a07e6c;
+  --moon: #fbeadf;
 
   --radius-s: 4px;
   --radius-m: 7px;
@@ -64,6 +70,8 @@
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-text: var(--font-ui);
   --font-mono: 'SF Mono', ui-monospace, 'Menlo', monospace;
+  /* Headings: the homepage's display face (index.html loads it). */
+  --font-display: 'Bricolage Grotesque', var(--font-ui);
 
   --topbar-h: 40px;
   --tabbar-h: 36px;
@@ -73,49 +81,52 @@
   --bottomnav-h: 56px;
   --sidebar-w: 250px;
 
-  --shadow-modal: 0 16px 48px hsl(var(--soil-h) 40% 2% / 0.6);
-  --shadow-pop: 0 8px 28px hsl(var(--soil-h) 40% 2% / 0.5);
+  --shadow-modal: 0 16px 48px rgb(10 6 5 / 0.6);
+  --shadow-pop: 0 8px 28px rgb(10 6 5 / 0.5);
+  /* One light source, up and to the right: shadows fall down and left. */
+  --cast: -14px 22px 46px -18px rgb(0 0 0 / 0.7);
 }
 
 /* Light theme (Settings → Theme; features/settings/theme.ts sets
-   data-theme on <html>). Same hues, turned over: the burrow in daylight —
-   warm paper rather than white, ink-brown text, and a carrot one step
-   deeper so it still reads as "do this" on a light page. */
+   data-theme on <html>). The same board in daylight: paper tinted by the
+   taupes, ink from #463c3a, and the deep carrot #c84516 so the accent still
+   reads as "do this" on a light page. */
 :root[data-theme='light'] {
   color-scheme: light;
-  --accent: hsl(var(--accent-h) 86% 52%);
-  --accent-hover: hsl(var(--accent-h) 88% 46%);
-  --accent-soft: hsl(var(--accent-h) 90% 52% / 0.12);
-  --accent-line: hsl(var(--accent-h) 75% 48% / 0.5);
-  --accent-glow: hsl(var(--accent-h) 90% 55% / 0.22);
-  --link: hsl(24 62% 36%);
-  --link-hover: hsl(22 75% 30%);
+  --accent: #c84516;
+  --accent-hover: #a8390f;
+  --accent-soft: rgb(200 69 22 / 0.11);
+  --accent-line: rgb(200 69 22 / 0.45);
+  --accent-glow: rgb(244 124 69 / 0.22);
+  --link: #9a4a22;
+  --link-hover: #7a3613;
 
-  --bg-primary: hsl(36 33% 97%);
-  --bg-secondary: hsl(36 26% 94%);
-  --bg-sidebar: hsl(36 24% 92%);
-  --bg-elevated: hsl(40 45% 99.5%);
-  --bg-hover: hsl(34 26% 91%);
-  --bg-active: hsl(34 24% 87%);
-  --bg-modal: hsl(40 45% 99.5%);
-  --bg-deep: hsl(34 22% 89%);
+  --bg-primary: #f8f2ee;
+  --bg-secondary: #f1e9e4;
+  --bg-sidebar: #ece3dd;
+  --bg-elevated: #fffaf7;
+  --bg-hover: #ebe1db;
+  --bg-active: #e0d4cd;
+  --bg-modal: #fffaf7;
+  --bg-deep: #e6dbd4;
 
-  --text-normal: hsl(24 28% 13%);
-  --text-muted: hsl(24 12% 36%);
-  --text-faint: hsl(24 8% 52%);
-  --text-on-accent: hsl(24 40% 10%);
-  --text-error: hsl(354 64% 44%);
-  --text-success: hsl(140 46% 30%);
+  --text-normal: #2b2321;
+  --text-muted: #5e524f;
+  --text-faint: #85776f;
+  --text-on-accent: #fff8f3;
+  --text-error: #b3341c;
+  --text-success: #4f6a22;
 
-  --border: hsl(30 18% 86%);
-  --border-strong: hsl(30 16% 78%);
-  --divider: hsl(30 18% 90%);
+  --border: #e3d8d1;
+  --border-strong: #cfc1b9;
+  --divider: #ece3dd;
 
-  --tag-bg: hsl(var(--blush-h) 60% 62% / 0.14);
-  --tag-text: hsl(var(--blush-h) 55% 40%);
+  --tag-bg: rgb(160 126 108 / 0.16);
+  --tag-text: #6e4f40;
 
-  --shadow-modal: 0 16px 48px hsl(var(--soil-h) 30% 20% / 0.18);
-  --shadow-pop: 0 8px 28px hsl(var(--soil-h) 30% 20% / 0.14);
+  --shadow-modal: 0 16px 48px rgb(70 60 58 / 0.18);
+  --shadow-pop: 0 8px 28px rgb(70 60 58 / 0.14);
+  --cast: -12px 18px 40px -18px rgb(70 60 58 / 0.35);
 }
 :root:not([data-theme='light']) { color-scheme: dark; }
 

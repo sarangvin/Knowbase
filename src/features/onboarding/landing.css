@@ -5,7 +5,8 @@
   /* The homepage's own palette, the same in light and dark, from the owner's
      carrot board (Dec 2026): weathered-wood taupes for the night and the
      surfaces, carrot oranges for the one accent, the leaf greens for the
-     hills, grass and anything "right". Scoped here; the app is unchanged.
+     hills, grass and anything "right". The app uses the same board (index.css);
+     these stay so the homepage is dark in the light theme too.
        #463c3a  #a07e6c  #a59794  #f7a06a  #f47c45  #c84516  #9aab45  #344f26 */
   --bg-primary: #221c1a;
   --bg-secondary: #1d1816;

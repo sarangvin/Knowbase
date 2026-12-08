@@ -9,6 +9,7 @@
 // which spends the user's effort and then rejects them, and told us nothing
 // about what they actually wanted.
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useVault } from '../../vault/vaultStore'
 import { setPendingTopic, clearPendingTopic, peekPendingTopic } from './pendingTopic'
 import { startOnboarding } from './onboardingApi'
@@ -59,7 +60,14 @@ export function Onboarding() {
       // Signing in comes later, to keep their progress.
       pixel('try_submit')
       clearPendingTopic()
-      setTrying(t)
+      // Where the browser can, the Start button grows into the writing
+      // screen instead of the page swapping under it.
+      const vt = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition
+      if (vt && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        vt.call(document, () => flushSync(() => setTrying(t)))
+      } else {
+        setTrying(t)
+      }
       return
     }
     // Signed in: hand the topic to the server and go to their own Learn home,

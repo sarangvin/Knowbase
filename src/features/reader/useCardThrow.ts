@@ -44,6 +44,19 @@ const LOCK_SLOP_PX = 10
  *  losing a sideways swipe costs a retry, stealing a scroll costs a review. */
 const LOCK_RATIO = 1.3
 
+/** Vertical travel is a rubber band, not a straight scale: easy at first,
+ *  firmer the further it goes, and never past RUBBER_PX. */
+const RUBBER_PX = 140
+function rubber(dy: number, damp: number): number {
+  const d = Math.abs(dy) * damp
+  return Math.sign(dy) * RUBBER_PX * (1 - 1 / (d / RUBBER_PX + 1))
+}
+/** The finger distance that `rubber` turns into `y`. */
+function unrubber(y: number, damp: number): number {
+  const r = Math.min(Math.abs(y), RUBBER_PX - 1) / RUBBER_PX
+  return (Math.sign(y) * RUBBER_PX * (1 / (1 - r) - 1)) / damp
+}
+
 interface Pos {
   x: number
   y: number
@@ -202,7 +215,7 @@ export function useCardThrow(o: CardThrowOptions) {
       // Relative to where it already is, so catching it mid-spring does not
       // snap it to the finger.
       x0: e.clientX - p.x,
-      y0: e.clientY - p.y / op.yDamp,
+      y0: e.clientY - unrubber(p.y, op.yDamp),
       samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }],
       armed: false,
       engaged: !op.axisLock,
@@ -235,7 +248,7 @@ export function useCardThrow(o: CardThrowOptions) {
     }
 
     const x = e.clientX - d.x0
-    setPos({ x, y: (e.clientY - d.y0) * op.yDamp })
+    setPos({ x, y: rubber(e.clientY - d.y0, op.yDamp) })
     d.samples = [...d.samples.slice(-1), { x: e.clientX, y: e.clientY, t: performance.now() }]
     const armed = Math.abs(x) >= op.widthOf() * COMMIT_SHARE
     if (armed !== d.armed) {

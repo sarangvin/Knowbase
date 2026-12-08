@@ -67,6 +67,8 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
   const [preview, setPreview] = useState<Preview | null>(null)
   const [failed, setFailed] = useState(false)
   const [overlay, setOverlay] = useState<'save' | 'end' | null>(null)
+  // The note just finished, so its tick on the path can pulse once.
+  const [justDone, setJustDone] = useState<string | null>(null)
   const read = useRef<string[]>(previewedTitles(space))
   // Notes already fetched, by position, so "Next topic" answers at once
   // (well under the ~400ms where a wait starts to feel like one).
@@ -157,6 +159,7 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
     if (!preview?.title) return
     pixel('preview_next_click')
     remember()
+    setJustDone(preview.title)
     if (at + 1 >= preview.topics.length) {
       pixel('preview_end_view')
       setOverlay('end')
@@ -217,8 +220,8 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
       <div className="note-scroll preview-scroll" ref={scroller}>
         <div className="note-container">
           {preview.title && notes != null ? (
-            <>
-              <h1 className="note-title">{preview.title}</h1>
+            <div className="preview-note" key={at}>
+              <h1 className="note-title preview-note-title">{preview.title}</h1>
               <MarkdownView content={notes} />
               <div className="preview-next">
                 <div className="preview-next-row">
@@ -228,12 +231,16 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
                     </button>
                   )}
                   <button className="ob-btn primary preview-next-btn" onClick={nextTopic}>
-                    Next topic <ArrowRight />
+                    Next topic{' '}
+                    <span className="xf" aria-hidden="true">
+                      <ArrowRight className="xf-a" />
+                      <ArrowRight className="xf-b" />
+                    </span>
                   </button>
                 </div>
                 {next && <span className="preview-next-title">Up next: {next.title}</span>}
               </div>
-            </>
+            </div>
           ) : (
             <div className="preview-writing">
               <div className="spinner" />
@@ -252,8 +259,8 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
               {steps.map((st, i) => (
                 <li
                   key={st.title}
-                  className={`lp-step is-${st.state}${st.open ? ' is-open' : ''}`}
-                  style={{ '--sway': `${swayOf(i)}px` } as CSSProperties}
+                  className={`lp-step is-${st.state}${st.open ? ' is-open' : ''}${st.state === 'done' && st.title === justDone ? ' is-just-done' : ''}`}
+                  style={{ '--sway': `${swayOf(i)}px`, '--i': i } as CSSProperties}
                   {...(st.open && {
                     role: 'button',
                     tabIndex: 0,

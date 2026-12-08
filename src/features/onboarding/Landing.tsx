@@ -152,6 +152,10 @@ function StartForm({ p, where }: { p: Props; where: 'hero' | 'end' }) {
           return
         }
         if (where === 'end') pixel('landing_cta_end')
+        // The button grows into the writing screen (Onboarding.start runs
+        // the swap as a view transition; TryWriting's stage has this name).
+        const btn = e.currentTarget.querySelector<HTMLElement>('.hp-btn-primary')
+        if (btn) btn.style.viewTransitionName = 'try-start'
         p.onStart()
       }}
     >

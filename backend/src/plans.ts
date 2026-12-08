@@ -152,7 +152,7 @@ export const ANON_LIMITS = {
   dailyModelCalls: 120,
   /** New topics one visitor (one address) may have written in any rolling
    *  24 hours. More than that, and signing in is the way to keep going. */
-  perVisitorPerDay: 2,
+  perVisitorPerDay: 5,
   /** New topics started by everyone together in one minute. A topic fires a
    *  plan and then a draft at once against a 15-a-minute model limit, and
    *  readers share that limit. */

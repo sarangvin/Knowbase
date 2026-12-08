@@ -75,7 +75,7 @@
   box-shadow: 0 0 0 7px hsl(var(--accent-h) 70% 45% / 0.07), 0 10px 30px hsl(var(--soil-h) 40% 2% / 0.5);
   color: var(--accent);
 }
-.ob-title { font-size: 34px; font-weight: 750; margin: 0 0 10px; letter-spacing: -0.02em; }
+.ob-title { font-family: var(--font-display); font-size: 34px; font-weight: 800; margin: 0 0 10px; letter-spacing: -0.02em; }
 .ob-sub { color: var(--text-muted); font-size: 15px; line-height: 1.55; margin: 0 auto 26px; max-width: 380px; }
 .ob-actions { display: flex; flex-direction: column; gap: 10px; align-items: center; }
 .ob-btn {
@@ -366,8 +366,10 @@
   align-items: flex-end;
   justify-content: center;
   padding: 16px;
-  background: rgb(0 0 0 / 0.55);
-  animation: save-fade 0.2s ease-out;
+  background: rgb(21 17 16 / 0.55);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  animation: save-fade 0.3s ease-out;
 }
 .save-card {
   position: relative;
@@ -377,7 +379,7 @@
   border-radius: 18px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-strong, var(--border));
-  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.5);
+  box-shadow: var(--cast);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -408,12 +410,13 @@
   background: var(--accent);
   color: var(--text-on-accent, #1c1917);
 }
-.save-title { margin: 4px 0 0; font-size: 21px; letter-spacing: -0.01em; }
+.save-title { font-family: var(--font-display); font-weight: 800; margin: 4px 0 0; font-size: 21px; letter-spacing: -0.01em; }
 .save-text { margin: 0; color: var(--text-muted); line-height: 1.55; font-size: 15px; }
 .save-signin { width: 100%; justify-content: center; margin-top: 6px; }
 @media (min-width: 600px) { .save-overlay { align-items: center; } }
-@keyframes save-fade { from { opacity: 0; } }
-@keyframes save-rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes save-fade { from { opacity: 0; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
+@keyframes save-rise { from { opacity: 0; transform: translateY(24px) scale(0.96); filter: blur(6px); } }
+.save-badge svg { animation: ob-icon-in 0.4s 0.12s cubic-bezier(.2,.7,.1,1) both; }
 @media (prefers-reduced-motion: reduce) { .save-overlay, .save-card { animation: none; } }
 
 /* Writing a typed topic for a visitor. */
@@ -424,3 +427,71 @@
 .try-steps li.is-on { color: var(--text-normal); }
 .try-steps li .try-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border); flex: none; }
 .try-steps li.is-on .try-dot { background: var(--accent); }
+
+/* ── the writing screen's stage: the rabbit diving into its hole ── */
+.try-stage {
+  view-transition-name: try-start;
+  width: min(320px, 82vw); margin: 0 auto;
+  border-radius: 22px; overflow: hidden;
+  background: linear-gradient(#181312, #2b2321);
+  box-shadow: var(--cast);
+}
+.try-stage svg { display: block; width: 100%; height: auto; }
+/* One 3.2s loop: hop, hop, a look round, the dive, a beat empty. Keyframes
+   on translate and rotate only, so it stays on the compositor. */
+.try-rabbit {
+  transform: translate(40px, 126px);
+  animation: try-dive 3.2s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+  transform-box: view-box;
+}
+@keyframes try-dive {
+  0%   { transform: translate(30px, 126px); opacity: 0; }
+  6%   { transform: translate(40px, 126px); opacity: 1; }
+  16%  { transform: translate(62px, 104px); }
+  26%  { transform: translate(84px, 126px); }
+  36%  { transform: translate(104px, 108px); }
+  46%  { transform: translate(122px, 126px); }
+  60%  { transform: translate(122px, 126px) rotate(0); }
+  68%  { transform: translate(140px, 104px) rotate(40deg); }
+  80%  { transform: translate(152px, 176px) rotate(100deg); }
+  100% { transform: translate(152px, 176px) rotate(100deg); opacity: 1; }
+}
+.try-rabbit-shadow { animation: try-shadow 3.2s infinite; }
+@keyframes try-shadow { 0%, 60% { opacity: 0.4; } 68%, 100% { opacity: 0; } }
+/* The Start button growing into the stage: a little slower than the default. */
+::view-transition-group(try-start) { animation-duration: 0.45s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .try-rabbit, .try-rabbit-shadow { animation: none; }
+}
+
+/* ── the reader's small motions (same rules as the homepage) ── */
+/* A new note's title is uncovered top to bottom; the text under it rises in. */
+.preview-note-title { animation: ob-mask-in 0.55s cubic-bezier(.2,.7,.1,1) both; }
+.preview-note > :not(.preview-note-title):not(.preview-next) {
+  animation: ob-rise-in 0.5s 0.12s cubic-bezier(.2,.7,.1,1) both;
+}
+@keyframes ob-mask-in { from { clip-path: inset(0 0 100% 0); transform: translateY(10px); } to { clip-path: inset(-20px -20px -20px -20px); } }
+@keyframes ob-rise-in { from { opacity: 0; transform: translateY(14px); } }
+/* The path's steps arrive one after another, the first time it shows. */
+.preview-path .lp-step { animation: ob-rise-in 0.45s calc(min(var(--i, 0), 8) * 70ms + 0.2s) cubic-bezier(.2,.7,.1,1) both; }
+/* The note you just finished: its tick lands with a pulse. */
+.preview-path .lp-step.is-just-done .lp-node { animation: ob-confirm 0.7s ease-out; }
+.preview-path .lp-step.is-just-done .lp-node svg { animation: ob-icon-in 0.4s cubic-bezier(.2,.7,.1,1); }
+@keyframes ob-confirm {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--text-success) 60%, transparent); transform: scale(1); }
+  30% { transform: scale(1.08); }
+  100% { box-shadow: 0 0 0 16px transparent; transform: scale(1); }
+}
+@keyframes ob-icon-in { from { opacity: 0; transform: scale(0.4); filter: blur(4px); } }
+/* Next topic: the arrow leaves to the right as a new one comes in, blurred. */
+.xf { position: relative; display: inline-grid; width: 1em; height: 1em; overflow: hidden; vertical-align: -0.15em; }
+.xf > svg { grid-area: 1 / 1; width: 1em; height: 1em; transition: transform 0.3s cubic-bezier(.2,.7,.1,1), opacity 0.3s, filter 0.3s; }
+.xf-b { transform: translateX(-110%); opacity: 0; filter: blur(3px); }
+button:hover .xf-a, button:focus-visible .xf-a { transform: translateX(110%); opacity: 0; filter: blur(3px); }
+button:hover .xf-b, button:focus-visible .xf-b { transform: none; opacity: 1; filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .preview-note-title, .preview-note > *, .preview-path .lp-step,
+  .preview-path .lp-step.is-just-done .lp-node, .preview-path .lp-step.is-just-done .lp-node svg,
+  .save-badge svg { animation: none; }
+  .xf > svg { transition: none; }
+}

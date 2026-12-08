@@ -97,7 +97,7 @@
   pointer-events: none;
 }
 
-.fh-title { font-size: 18px; font-weight: 700; color: var(--text-normal); margin-bottom: 6px; }
+.fh-title { font-family: var(--font-display); font-size: 18px; font-weight: 800; color: var(--text-normal); margin-bottom: 6px; }
 .fh-line-text { margin: 0 0 6px; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
 .fh-line-text strong { color: var(--text-normal); }
 .fh-sub { margin: 0 0 16px; font-size: 13px; line-height: 1.45; color: var(--text-faint); }
