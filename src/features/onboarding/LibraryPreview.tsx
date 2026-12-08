@@ -6,7 +6,7 @@
 // them, once, to sign in so their progress is kept. Signing in copies this
 // collection into their own vault with what they read marked as read
 // (OnboardingBanner), and opens it on the next note.
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useVault } from '../../vault/vaultStore'
 import { splitFrontmatter } from '../../vault/parse'
 import { extractSection } from '../../vault/sections'
@@ -14,7 +14,7 @@ import { MarkdownView } from '../reader/MarkdownView'
 import { setPendingTopic } from './pendingTopic'
 import { clearReadLink, markPreviewed, previewedTitles } from '../../deepLink'
 import { pixel } from '../../pixel'
-import { ArrowRight, Check, RabbitSolid, Star, X } from '../../ui/icons'
+import { ArrowLeft, ArrowRight, Check, RabbitSolid, Star, X } from '../../ui/icons'
 import '../automated-graph/dashboards.css'
 import '../reader/noteview.css'
 import './onboarding.css'
@@ -68,17 +68,31 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
   const [failed, setFailed] = useState(false)
   const [overlay, setOverlay] = useState<'save' | 'end' | null>(null)
   const read = useRef<string[]>(previewedTitles(space))
+  // Notes already fetched, by position, so "Next topic" answers at once
+  // (well under the ~400ms where a wait starts to feel like one).
+  const cache = useRef(new Map<number, Promise<Preview>>())
   const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let cancelled = false
     let timer: number | undefined
+    const get = (n: number): Promise<Preview> => {
+      const hit = cache.current.get(n)
+      if (hit) return hit
+      const req = fetch(`/api/vaults/library/preview?space=${encodeURIComponent(space)}&at=${n}`).then((r) => {
+        if (!r.ok) throw new Error(String(r.status))
+        return r.json() as Promise<Preview>
+      })
+      cache.current.set(n, req)
+      req.catch(() => cache.current.delete(n))
+      return req
+    }
     const load = async () => {
       try {
-        const r = await fetch(`/api/vaults/library/preview?space=${encodeURIComponent(space)}&at=${at}`)
-        if (!r.ok) throw new Error(String(r.status))
-        const p = (await r.json()) as Preview
+        const p = await get(at)
         if (cancelled) return
+        // A note still being written is not worth keeping: ask again next time.
+        if (!p.title) cache.current.delete(at)
         // Resumed past the end (the collection was read to the end earlier):
         // start on its last note rather than on nothing.
         if (!p.title && at > 0 && at >= p.topics.length) {
@@ -87,6 +101,8 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
         }
         setPreview(p)
         if (at === 0) pixel('preview_view')
+        // The next note, fetched while this one is read.
+        if (p.title && at + 1 < p.topics.length && !p.topics[at + 1].pending) void get(at + 1).catch(() => {})
         // Still being written: look again shortly.
         if (!p.title) timer = window.setTimeout(() => void load(), POLL_MS)
       } catch {
@@ -128,6 +144,15 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
     scroller.current?.scrollTo({ top: 0 })
   }
 
+  /** Back to a note already read, or ahead to one already written. */
+  const goTo = (i: number, from: 'prev' | 'path') => {
+    if (i === at || i < 0) return
+    pixel(from === 'prev' ? 'preview_prev_click' : 'preview_path_click')
+    setOverlay(null)
+    setAt(i)
+    scroller.current?.scrollTo({ top: 0 })
+  }
+
   const nextTopic = () => {
     if (!preview?.title) return
     pixel('preview_next_click')
@@ -161,11 +186,14 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
   const notes = preview.content
     ? (extractSection(preview.content, 'AI Notes')?.text ?? splitFrontmatter(preview.content).body)
     : null
+  // Read by title, not by place: going back to note 1 leaves note 2 read.
+  const isRead = (t: PathTopic, i: number) => i !== at && (i < at || read.current.includes(t.title))
   const steps = topics.map((t, i) => ({
     title: t.title,
-    state: i < at ? ('done' as const) : i === at ? ('current' as const) : ('locked' as const),
+    state: isRead(t, i) ? ('done' as const) : i === at ? ('current' as const) : ('locked' as const),
+    open: i !== at && !t.pending,
     meta:
-      i < at
+      isRead(t, i)
         ? 'Read'
         : i === at
           ? 'Reading now'
@@ -193,9 +221,16 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
               <h1 className="note-title">{preview.title}</h1>
               <MarkdownView content={notes} />
               <div className="preview-next">
-                <button className="ob-btn primary preview-next-btn" onClick={nextTopic}>
-                  Next topic <ArrowRight />
-                </button>
+                <div className="preview-next-row">
+                  {at > 0 && (
+                    <button className="ob-btn preview-prev-btn" onClick={() => goTo(at - 1, 'prev')} aria-label="Previous topic">
+                      <ArrowLeft /> Previous
+                    </button>
+                  )}
+                  <button className="ob-btn primary preview-next-btn" onClick={nextTopic}>
+                    Next topic <ArrowRight />
+                  </button>
+                </div>
                 {next && <span className="preview-next-title">Up next: {next.title}</span>}
               </div>
             </>
@@ -204,6 +239,11 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
               <div className="spinner" />
               <h1 className="note-title">{topics[at]?.title ?? 'Your next note'}</h1>
               <p>This note is still being written. It will open here on its own in a moment.</p>
+              {at > 0 && (
+                <button className="ob-btn preview-prev-btn" onClick={() => goTo(at - 1, 'prev')}>
+                  <ArrowLeft /> Previous
+                </button>
+              )}
             </div>
           )}
 
@@ -212,8 +252,19 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
               {steps.map((st, i) => (
                 <li
                   key={st.title}
-                  className={`lp-step is-${st.state}`}
+                  className={`lp-step is-${st.state}${st.open ? ' is-open' : ''}`}
                   style={{ '--sway': `${swayOf(i)}px` } as CSSProperties}
+                  {...(st.open && {
+                    role: 'button',
+                    tabIndex: 0,
+                    onClick: () => goTo(i, 'path'),
+                    onKeyDown: (e: KeyboardEvent) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        goTo(i, 'path')
+                      }
+                    },
+                  })}
                 >
                   <div className="lp-node-wrap">
                     {st.state === 'current' && <span className="lp-bubble">Now</span>}

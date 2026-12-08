@@ -265,6 +265,43 @@ export function fetchPixels(): Promise<AdminPixelsResponse> {
   return api('/api/admin/pixels')
 }
 
+export interface AdminVisitorRow {
+  id: string
+  created_at: string
+  topic: string
+  space: string | null
+  status: 'running' | 'readable' | 'done' | 'failed'
+  model_calls: number
+  error: string | null
+  visitor: string
+  planned: number
+  written: number
+  ready_s: number | null
+  total_s: number | null
+}
+
+export interface AdminVisitorsResponse {
+  limits: { dailyModelCalls: number; perVisitorPerDay: number; perMinute: number; keyCeiling: number }
+  today: {
+    topics: number
+    readable: number
+    failed: number
+    visitors: number
+    calls: number
+    keyCalls: number
+    avg_ready_s: number | null
+    max_ready_s: number | null
+  }
+  quotaResetsInSeconds: number
+  refusals: Partial<Record<'visitor' | 'minute' | 'budget', number>>
+  rows: AdminVisitorRow[]
+}
+
+/** Topics started on the homepage by visitors who had not signed in. */
+export function fetchVisitors(): Promise<AdminVisitorsResponse> {
+  return api('/api/admin/visitors')
+}
+
 export interface RetentionCohort {
   week: string
   users: number

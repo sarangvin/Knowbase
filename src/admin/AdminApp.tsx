@@ -26,10 +26,12 @@ import {
   type AdminPixelsResponse,
   type AdminRetentionResponse,
   fetchRetention,
+  fetchVisitors,
+  type AdminVisitorsResponse,
 } from './api'
 import './admin.css'
 
-type Tab = 'users' | 'signins' | 'spaces' | 'usage' | 'queue' | 'completions' | 'instances' | 'funnel' | 'retention'
+type Tab = 'users' | 'signins' | 'spaces' | 'usage' | 'queue' | 'completions' | 'instances' | 'funnel' | 'retention' | 'visitors'
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`
@@ -538,6 +540,32 @@ const FUNNEL: { name: string; label: string }[] = [
   { name: 'note_completed', label: 'Note finished' },
 ]
 
+/** Somebody who has not signed in types a topic, reads it, and is asked to
+ *  save their progress (onboarding/tryTopic.ts, LibraryPreview.tsx). */
+const VISITOR_FUNNEL: { name: string; label: string }[] = [
+  { name: 'try_submit', label: 'Typed a topic (signed out)' },
+  { name: 'preview_view', label: 'Reader opened (any collection)' },
+  { name: 'preview_next_click', label: 'Pressed "Next topic"' },
+  { name: 'save_overlay_view', label: 'Saw "Save your progress"' },
+  { name: 'save_overlay_signin', label: '…pressed Sign in on it' },
+  { name: 'oauth_new_account', label: 'Back from Google, new account' },
+]
+
+const VISITOR_OTHER: { name: string; label: string }[] = [
+  { name: 'try_library_hit', label: 'Topic already in the library (free)' },
+  { name: 'try_start', label: 'New topic started writing' },
+  { name: 'try_ready', label: '…first note ready' },
+  { name: 'try_failed', label: '…failed before a note was ready' },
+  { name: 'try_refused_visitor', label: 'Refused: visitor\'s daily limit' },
+  { name: 'try_refused_minute', label: 'Refused: busy minute' },
+  { name: 'try_refused_budget', label: 'Refused: visitor budget or key ceiling spent' },
+  { name: 'save_overlay_dismiss', label: '"Save your progress" dismissed' },
+  { name: 'preview_prev_click', label: 'Went back with "Previous"' },
+  { name: 'preview_path_click', label: 'Opened a note from the path' },
+  { name: 'preview_end_view', label: 'Read to the end of a collection' },
+  { name: 'preview_signup_click', label: 'Any Sign in press in the reader' },
+]
+
 const OTHER: { name: string; label: string }[] = [
   { name: 'landing_view_signed_in', label: 'Landing page opened (signed in)' },
   { name: 'login_click', label: 'Clicked "Log in" → sent to Google' },
@@ -638,6 +666,111 @@ function RetentionPanel() {
   )
 }
 
+function VisitorsPanel() {
+  const [data, setData] = useState<AdminVisitorsResponse | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    const load = () => fetchVisitors().then(setData).catch((e: unknown) => setErr(String(e)))
+    void load()
+    // Topics are written in the background; watch them land.
+    const id = setInterval(load, 10_000)
+    return () => clearInterval(id)
+  }, [])
+  if (err) return <div className="admin-error">{err}</div>
+  if (!data) return <div className="admin-dim">Loading…</div>
+  const { today, limits, refusals } = data
+  const secs = (s: number | null) => (s == null ? '—' : s < 90 ? `${s}s` : `${Math.round(s / 60)}m`)
+  const resetH = Math.floor(data.quotaResetsInSeconds / 3600)
+  const resetM = Math.round((data.quotaResetsInSeconds % 3600) / 60)
+  return (
+    <>
+      <p className="admin-dim">
+        Topics typed on the homepage by people not signed in. They are written into the library, and their model
+        calls are counted here, not in usage_events. Today = since the quota reset (midnight Pacific, in {resetH}h{' '}
+        {resetM}m). Visitor = first 8 characters of a keyed hash of the IP.
+      </p>
+      <div className="admin-scroll">
+        <table className="admin-table admin-table-compact">
+          <tbody>
+            <tr>
+              <td>Visitor model calls today</td>
+              <td><Meter used={today.calls} limit={limits.dailyModelCalls} /></td>
+            </tr>
+            <tr>
+              <td>Whole key today (signed-in + visitors)</td>
+              <td><Meter used={today.keyCalls + today.calls} limit={limits.keyCeiling} /></td>
+            </tr>
+            <tr>
+              <td>New topics / first note ready / failed</td>
+              <td>
+                <strong>{today.topics}</strong> / {today.readable} / {today.failed} from {today.visitors} visitor
+                {today.visitors === 1 ? '' : 's'}
+              </td>
+            </tr>
+            <tr>
+              <td>Wait for the first note (avg / max)</td>
+              <td>{secs(today.avg_ready_s)} / {secs(today.max_ready_s)}</td>
+            </tr>
+            <tr>
+              <td>Refused, last 24h (visitor limit / busy minute / budget)</td>
+              <td>
+                {refusals.visitor ?? 0} / {refusals.minute ?? 0} / {refusals.budget ?? 0}
+                <span className="admin-dim">
+                  {' '}— limits: {limits.perVisitorPerDay} a visitor a day, {limits.perMinute} a minute
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="admin-subhead">Last 100 topics</h3>
+      <div className="admin-scroll">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Typed</th>
+              <th>Collection</th>
+              <th>Status</th>
+              <th>Notes written</th>
+              <th>First note</th>
+              <th>Calls</th>
+              <th>Visitor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.length === 0 && (
+              <tr><td colSpan={8} className="admin-dim">None yet.</td></tr>
+            )}
+            {data.rows.map((r) => (
+              <tr key={r.id}>
+                <td>{new Date(r.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                <td>{r.topic}</td>
+                <td>
+                  {r.space ? (
+                    <a href={`/?read=${encodeURIComponent(r.space)}`} target="_blank" rel="noreferrer">{r.space}</a>
+                  ) : '—'}
+                </td>
+                <td title={r.error ?? undefined}>
+                  <span className={`admin-pill ${r.status === 'failed' ? 'admin-pill-pending' : r.status === 'done' ? 'admin-pill-yes' : ''}`}>
+                    {r.status}
+                  </span>
+                  {r.error && <div className="admin-dim">{r.error}</div>}
+                </td>
+                <td>{r.planned ? `${r.written} / ${r.planned}` : '—'}</td>
+                <td>{secs(r.ready_s)}</td>
+                <td>{r.model_calls}</td>
+                <td className="admin-dim"><code>{r.visitor}</code></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
 function FunnelPanel({ data, loading }: { data: AdminPixelsResponse | null; loading: boolean }) {
   if (loading && !data) return <div className="admin-dim">Loading…</div>
   if (!data) return null
@@ -682,6 +815,41 @@ function FunnelPanel({ data, loading }: { data: AdminPixelsResponse | null; load
                 <td>{i === 0 ? '—' : pct(n(s.name), n(FUNNEL[i - 1].name))}</td>
                 <td>{i === 0 ? '—' : pct(n(s.name), n(FUNNEL[0].name))}</td>
                 <td className="admin-dim">{prev(s.name)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="admin-subhead">Signed-out reader</h3>
+      <div className="admin-scroll">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Last 24h</th>
+              <th>From prev</th>
+              <th>From top</th>
+              <th>Prev 24h</th>
+            </tr>
+          </thead>
+          <tbody>
+            {VISITOR_FUNNEL.map((s, i) => (
+              <tr key={s.name}>
+                <td title={s.name}>{s.label}</td>
+                <td><strong>{n(s.name)}</strong></td>
+                <td>{i === 0 ? '—' : pct(n(s.name), n(VISITOR_FUNNEL[i - 1].name))}</td>
+                <td>{i === 0 ? '—' : pct(n(s.name), n(VISITOR_FUNNEL[0].name))}</td>
+                <td className="admin-dim">{prev(s.name)}</td>
+              </tr>
+            ))}
+            {VISITOR_OTHER.map((s) => (
+              <tr key={s.name} className="admin-dim">
+                <td title={s.name}>{s.label}</td>
+                <td><strong>{n(s.name)}</strong></td>
+                <td>—</td>
+                <td>—</td>
+                <td>{prev(s.name)}</td>
               </tr>
             ))}
           </tbody>
@@ -760,8 +928,8 @@ export function AdminApp() {
     setLoading(true)
     setError(null)
     const request =
-      tab === 'retention'
-        ? Promise.resolve() // RetentionPanel loads its own data
+      tab === 'retention' || tab === 'visitors'
+        ? Promise.resolve() // these panels load their own data
         : tab === 'users'
         ? fetchUsers(page).then((data) => {
             setRows(data.users)
@@ -1000,6 +1168,14 @@ export function AdminApp() {
         </button>
         <button
           role="tab"
+          aria-selected={tab === 'visitors'}
+          className={`admin-tab${tab === 'visitors' ? ' admin-tab-active' : ''}`}
+          onClick={() => setTab('visitors')}
+        >
+          Visitors
+        </button>
+        <button
+          role="tab"
           aria-selected={tab === 'retention'}
           className={`admin-tab${tab === 'retention' ? ' admin-tab-active' : ''}`}
           onClick={() => setTab('retention')}
@@ -1012,6 +1188,8 @@ export function AdminApp() {
 
       {tab === 'retention' ? (
         <RetentionPanel />
+      ) : tab === 'visitors' ? (
+        <VisitorsPanel />
       ) : tab === 'funnel' ? (
         <FunnelPanel data={pixels} loading={loading} />
       ) : tab === 'instances' ? (

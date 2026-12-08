@@ -75,7 +75,9 @@ async function latestFor(topicKey: string) {
 
 /** Why this visitor may not have a new topic written now, or null if they may.
  *  Written to be read by the person who hit it. */
-export async function anonRefusal(visitor: string): Promise<string | null> {
+export type RefusalReason = 'visitor' | 'minute' | 'budget'
+
+export async function anonRefusal(visitor: string): Promise<{ reason: RefusalReason; message: string } | null> {
   const [mine, lastMinute, shared, key] = await Promise.all([
     db
       .select({ n: sql<number>`count(*)::int` })
@@ -95,15 +97,24 @@ export async function anonRefusal(visitor: string): Promise<string | null> {
     callsSinceQuotaReset(),
   ])
   if (mine >= ANON_LIMITS.perVisitorPerDay) {
-    return `You've had ${mine} new topics written today without an account. Sign in with Google to keep going — it's free — or read one of the collections below.`
+    return {
+      reason: 'visitor',
+      message: `You've had ${mine} new topics written today without an account. Sign in with Google to keep going — it's free — or read one of the collections below.`,
+    }
   }
   if (lastMinute >= ANON_LIMITS.perMinute) {
-    return 'Lots of people are starting topics right now. Try again in a minute, or read one of the collections below.'
+    return {
+      reason: 'minute',
+      message: 'Lots of people are starting topics right now. Try again in a minute, or read one of the collections below.',
+    }
   }
   // Calls made for visitors are not in usage_events (there is no user to log
   // them against), so they are added to the key's own count here.
   if (shared >= ANON_LIMITS.dailyModelCalls || key + shared >= ANON_LIMITS.keyCeiling) {
-    return "We've written all the new topics we can for visitors today. Sign in with Google to start yours, or read one of the collections below."
+    return {
+      reason: 'budget',
+      message: "We've written all the new topics we can for visitors today. Sign in with Google to start yours, or read one of the collections below.",
+    }
   }
   return null
 }
@@ -118,14 +129,22 @@ export async function requestTopic(
 ): Promise<{ view: TryView; start?: () => Promise<void>; refused?: string }> {
   const topicKey = normalizeTopic(topic)
   const inLibrary = await findLibrarySpaceFor(topic)
-  if (inLibrary) return { view: { status: 'ready', space: inLibrary } }
+  if (inLibrary) {
+    firePixel('try_library_hit')
+    return { view: { status: 'ready', space: inLibrary } }
+  }
 
   const existing = await latestFor(topicKey)
   const seen = existing && viewOf(existing)
   if (seen) return { view: seen }
 
-  const refused = await anonRefusal(visitor)
-  if (refused) return { view: { status: 'failed', error: refused }, refused }
+  const refusal = await anonRefusal(visitor)
+  if (refusal) {
+    // Which limit, so the admin Funnel can tell a busy minute from a spent day.
+    firePixel(`try_refused_${refusal.reason}`)
+    console.warn('[try] refused', refusal.reason, JSON.stringify(topic))
+    return { view: { status: 'failed', error: refusal.message }, refused: refusal.message }
+  }
 
   const [row] = await db.insert(anonTries).values({ visitor, topicKey, topic }).returning({ id: anonTries.id })
   // Two requests for one topic can both get this far (a double tap, two
@@ -219,7 +238,7 @@ async function writeTopic(id: string, topic: string): Promise<void> {
       { path: pathOf(firstIdx), content: first },
       { path: `${SPACE_ROOT}${space}/Next Up.md`, content: buildNextUpNote(space) },
     ])
-    await patch(id, { status: 'readable' })
+    await patch(id, { status: 'readable', readyAt: new Date() })
     firePixel('try_ready')
 
     // The rest, one at a time: each is in the library the moment it is
@@ -236,7 +255,13 @@ async function writeTopic(id: string, topic: string): Promise<void> {
     // Readable already: the first note is there, so it is not a failure to
     // the visitor; the rest simply was not written.
     const [row] = await db.select({ status: anonTries.status }).from(anonTries).where(eq(anonTries.id, id))
-    await patch(id, { status: row?.status === 'readable' ? 'done' : 'failed' }).catch(() => {})
+    const readable = row?.status === 'readable'
+    if (!readable) firePixel('try_failed')
+    // The reason is kept on the row for the admin Visitors tab.
+    await patch(id, {
+      status: readable ? 'done' : 'failed',
+      error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+    }).catch(() => {})
   }
 }
 

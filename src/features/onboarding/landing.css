@@ -2,6 +2,39 @@
    from 900px. Colours are the app's own tokens, so it works in both themes. */
 
 .landing {
+  /* The homepage's own palette, the same in light and dark, from the owner's
+     carrot board (Dec 2026): weathered-wood taupes for the night and the
+     surfaces, carrot oranges for the one accent, the leaf greens for the
+     hills, grass and anything "right". Scoped here; the app is unchanged.
+       #463c3a  #a07e6c  #a59794  #f7a06a  #f47c45  #c84516  #9aab45  #344f26 */
+  --bg-primary: #221c1a;
+  --bg-secondary: #1d1816;
+  --bg-elevated: #322a28;
+  --bg-hover: #3d3432;
+  --bg-deep: #151110;
+  --border: #3e3532;
+  --border-strong: #554946;
+  --divider: #2e2725;
+  --text-normal: #f5ede7;
+  --text-muted: #a59794;
+  --text-faint: #85776f;
+  --text-success: #9aab45;
+  --text-error: #f07a5c;
+  --accent: #f47c45;
+  --accent-hover: #f7a06a;
+  --accent-soft: rgb(244 124 69 / 0.14);
+  --accent-line: rgb(244 124 69 / 0.5);
+  --accent-glow: rgb(244 124 69 / 0.25);
+  --text-on-accent: #1d1816;
+  --leaf: #9aab45;
+  --leaf-deep: #344f26;
+  --wood: #a07e6c;
+  --moon: #fbeadf;
+  /* One light source, up and to the right: shadows fall down and left. */
+  --cast: -14px 22px 46px -18px rgb(0 0 0 / 0.7);
+  --font-display: 'Bricolage Grotesque', var(--font-ui);
+  color-scheme: dark;
+
   /* body does not scroll (index.css), so this box does. Divided by the
      text-size zoom for the same reason .app is (App.css). */
   height: 100vh;
@@ -30,14 +63,18 @@
 
 /* ── type ── */
 .hp-h1 {
-  font-size: clamp(36px, 7.2vw, 64px);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
+  font-family: var(--font-display);
+  font-size: clamp(52px, 11vw, 124px);
+  line-height: 0.92;
+  letter-spacing: -0.045em;
   font-weight: 800;
-  margin: 14px 0 16px;
+  margin: 0 0 22px;
+  max-width: 9.5em;
+  text-wrap: balance;
 }
 .hp-h2 {
-  font-size: clamp(26px, 4.4vw, 40px);
+  font-family: var(--font-display);
+  font-size: clamp(30px, 5vw, 52px);
   line-height: 1.12;
   letter-spacing: -0.025em;
   font-weight: 800;
@@ -53,12 +90,12 @@
   padding: 6px 12px; border-radius: 999px;
   background: var(--accent-soft); border: 1px solid var(--accent-line);
 }
-.hp-kicker { margin-bottom: 10px; }
+.hp-kicker { margin-bottom: 10px; color: var(--leaf); }
 
 /* ── buttons and links ── */
 .hp-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 52px; padding: 0 22px; border-radius: 14px;
+  height: 60px; padding: 0 22px; border-radius: 14px;
   font: inherit; font-weight: 700; font-size: 16px; white-space: nowrap;
   cursor: pointer; border: 1px solid transparent;
   transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
@@ -67,7 +104,7 @@
 .hp-btn:disabled { opacity: 0.55; cursor: default; }
 .hp-btn-primary {
   background: var(--accent); color: var(--text-on-accent);
-  box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 55%, #000), 0 10px 28px var(--accent-glow);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 45%, #000), var(--cast);
 }
 .hp-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .hp-btn-primary:active:not(:disabled) { box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 55%, #000); }
@@ -120,18 +157,81 @@
 /* ── hero ── */
 .hp-hero {
   position: relative;
-  padding: 36px 0 40px;
-  background:
-    radial-gradient(80% 60% at 85% 20%, var(--accent-soft), transparent 70%),
-    radial-gradient(60% 50% at 0% 100%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%);
+  isolation: isolate;
+  overflow: hidden;
+  padding: 44px 0 440px;
+  background: linear-gradient(180deg, #181312 0%, #211b19 55%, #2b2321 100%);
 }
-.hp-hero-grid { display: grid; gap: 36px; align-items: center; }
+.hp-hero-grid { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
+/* min-width 0: the topic strip inside is as wide as all its chips, and would
+   otherwise stretch the column past the screen. */
+.hp-hero-copy { max-width: 640px; min-width: 0; }
+/* Stage the focus: typing a topic dims the scene behind it. */
+.hp-hero .hs { transition: filter 0.35s ease, opacity 0.35s ease; }
+.hp-hero:has(.hp-input:focus) .hs { filter: brightness(0.45) saturate(0.7); }
+.hp-hero:has(.hp-input:focus) .hp-lede,
+.hp-hero:has(.hp-input:focus) .hp-hero-links { opacity: 0.45; }
+.hp-lede, .hp-hero-links { transition: opacity 0.35s ease; }
+
+/* ── the scene (HeroScene.tsx) ── */
+.hs { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.hs-layer { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; will-change: transform; }
+.hs-layer svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; display: block; }
+.hs-far svg { height: 100%; }
+.hs-close { bottom: -2px; z-index: 3; }
+.hs-star { fill: #f6e4d6; animation: hs-twinkle 4.8s ease-in-out infinite; }
+@keyframes hs-twinkle { 50% { opacity: 0.25; } }
+.hs-ears { transform-origin: 26px 14px; animation: hs-twitch 7s ease-in-out infinite; }
+@keyframes hs-twitch { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(-7deg); } 92% { transform: rotate(3deg); } }
+.hs-note-wrap {
+  position: absolute; z-index: 2;
+  left: 50%; bottom: 120px; width: min(330px, 80vw); margin-left: max(-165px, -40vw);
+  will-change: transform;
+}
+.hs-note {
+  position: relative; z-index: 1;
+  padding: 18px 20px 16px; border-radius: 16px;
+  background: linear-gradient(200deg, #3d3432 0%, #2d2624 60%);
+  border: 1px solid var(--border-strong);
+  /* moonlight catches the top and right edges */
+  box-shadow: inset -1px 1px 0 rgb(251 234 223 / 0.2), var(--cast);
+  transform: rotate(-2deg);
+  pointer-events: auto;
+}
+.hs-note-eyebrow { font-size: 11.5px; font-weight: 700; color: var(--accent); letter-spacing: 0.02em; }
+.hs-note-title { font-family: var(--font-display); font-size: 21px; font-weight: 800; line-height: 1.15; margin: 6px 0 8px; letter-spacing: -0.02em; }
+.hs-note p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.55; color: var(--text-muted); }
+.hs-note-next { font-size: 12.5px; font-weight: 700; padding-top: 10px; border-top: 1px solid var(--border); }
+.hs-note-next span { color: var(--text-faint); font-weight: 600; margin-right: 4px; }
+/* its shadow on the ground, cast away from the moon */
+.hs-note-shadow {
+  position: absolute; left: -26px; right: 30px; bottom: -14px; height: 26px; z-index: 0;
+  background: radial-gradient(50% 50% at 50% 50%, rgb(0 0 0 / 0.75), transparent 70%);
+  transform: skewX(28deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hs-star, .hs-ears { animation: none; }
+}
+/* Phones: the hero is tall and narrow, so the scene only fills its foot, and
+   the sky is framed from the right so the moon (the light) stays in shot. */
+@media (max-width: 899px) {
+  .hp-hero { padding-bottom: 520px; }
+  .hs-far { height: 600px; }
+  .hs-far svg { width: 200%; left: auto; right: 0; }
+  .hs-mid { height: 470px; }
+  .hs-close { height: 330px; }
+  /* the hill framed from the left so the burrow and rabbit sit beside the note */
+  .hs-mid svg, .hs-close svg { width: 150%; }
+  .hs-note-wrap { left: 16px; margin-left: 0; width: min(272px, 72vw); bottom: 118px; }
+  .hs-note p { font-size: 13px; }
+}
 .hp-hero-links { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 
 .hp-start { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; }
 .hp-input {
-  height: 54px; padding: 0 18px; border-radius: 14px;
-  border: 2px solid var(--border-strong); background: var(--bg-elevated);
+  height: 60px; padding: 0 20px; border-radius: 16px;
+  border: 2px solid var(--border-strong); background: rgb(29 24 22 / 0.78);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   color: var(--text-normal); font: inherit; font-size: 16px;
   outline: none; transition: border-color 0.12s ease, box-shadow 0.12s ease;
   min-width: 0;
@@ -216,9 +316,9 @@
 }
 .hp-example-tag svg { color: var(--accent); }
 
-/* ── the library strip ── */
-.hp-strip { padding: 18px 0 22px; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); background: var(--bg-secondary); }
-.hp-strip-title { text-align: center; margin: 0 0 14px; font-size: 14px; color: var(--text-muted); font-weight: 600; padding: 0 20px; }
+/* ── the library strip, in the hero under the way in ── */
+.hp-strip { position: relative; margin-top: 28px; min-width: 0; }
+.hp-strip-title { margin: 0 0 10px; font-size: 13.5px; color: var(--text-muted); font-weight: 600; }
 .hp-marquee { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
 .hp-marquee-track { display: flex; gap: 10px; width: max-content; animation: hp-marquee 90s linear infinite; padding: 2px 0; }
 .hp-marquee:hover .hp-marquee-track, .hp-marquee:focus-within .hp-marquee-track { animation-play-state: paused; }
@@ -252,6 +352,23 @@
   width: 36px; height: 36px; border-radius: 11px; font-weight: 800;
   background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line);
 }
+/* One step lit at a time as the page scrolls (useActiveStep). The others
+   step back rather than vanish, so the three still read as one sequence. */
+.hp-step { transition: border-color 0.35s ease, background 0.35s ease, box-shadow 0.35s ease, opacity 0.35s ease, transform 0.35s cubic-bezier(.2,.7,.1,1); }
+.hp-step-n { transition: background 0.35s ease, color 0.35s ease, transform 0.35s cubic-bezier(.2,.7,.1,1); }
+.hp-steps.is-live .hp-step.is-in:not(.is-active) { opacity: 0.45; }
+/* .hp-steps first: outranks .hp-reveal.is-in, which sets transform too */
+.hp-steps .hp-step.is-active {
+  border-color: var(--accent-line);
+  background: linear-gradient(200deg, color-mix(in srgb, var(--accent) 10%, var(--bg-elevated)), var(--bg-elevated) 70%);
+  box-shadow: inset -1px 1px 0 rgb(251 234 223 / 0.1), var(--cast);
+  transform: translateY(-3px);
+}
+.hp-step.is-active .hp-step-n { background: var(--accent); color: var(--text-on-accent); transform: scale(1.08); }
+@media (prefers-reduced-motion: reduce) {
+  .hp-step, .hp-step-n { transition: none; }
+  .hp-steps .hp-step.is-active { transform: none; }
+}
 
 .hp-feature-grid { display: grid; gap: 30px; align-items: center; }
 .hp-feature-copy p { color: var(--text-muted); line-height: 1.65; font-size: 17px; margin: 0; max-width: 32em; }
@@ -260,7 +377,7 @@
 /* the cards the pictures are made of */
 .hp-card {
   background: var(--bg-elevated); border: 1px solid var(--border-strong);
-  border-radius: 18px; box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.4);
+  border-radius: 18px; box-shadow: inset -1px 1px 0 rgb(251 234 223 / 0.08), var(--cast);
 }
 .hp-note { padding: 22px; max-width: 400px; }
 .hp-note-eyebrow { font-size: 12px; color: var(--accent); font-weight: 700; }
@@ -273,6 +390,17 @@
 .hp-recall { display: flex; flex-direction: column; gap: 14px; align-items: center; width: 100%; max-width: 400px; }
 .hp-flip { width: 100%; height: 150px; perspective: 900px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: block; }
 .hp-flip:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 18px; }
+/* A tap is a flip, not a selection: no blue tap flash, no selected text, no
+   browser focus ring on a mouse or touch press (keyboard focus keeps the
+   orange ring above). */
+.hp-flip, .hp-quiz-opt, .hp-textbtn {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none; user-select: none;
+}
+/* The highlight demo's word must stay selectable (dragging across it is one
+   of the ways to try it), so only the tap flash goes. */
+.hp-dig-word { -webkit-tap-highlight-color: transparent; }
+.hp-flip:focus:not(:focus-visible) { outline: none; }
 .hp-flip-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(.3,.7,.2,1); display: block; }
 .hp-flip.is-flipped .hp-flip-inner { transform: rotateY(180deg); }
 .hp-flip:not(.is-flipped):hover .hp-flip-inner { transform: rotateY(8deg); }
@@ -334,13 +462,13 @@
 }
 .hp-dig-word.is-lit {
   animation: none; cursor: default;
-  background: color-mix(in srgb, #ff8a1f 40%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, #ff7a00 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 32%, transparent); box-shadow: inset 0 -2px 0 var(--accent);
 }
-@keyframes hp-wordpulse { 50% { background: color-mix(in srgb, #ff8a1f 18%, transparent); } }
+@keyframes hp-wordpulse { 50% { background: color-mix(in srgb, var(--accent) 16%, transparent); } }
 /* the browser's own selection would stack on the highlight */
 .hp-dig-word.is-lit::selection { background: transparent; }
 .hp-dig-word:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .hp-dig-word { animation: none; background: color-mix(in srgb, #ff8a1f 14%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .hp-dig-word { animation: none; background: color-mix(in srgb, var(--accent) 14%, transparent); } }
 .hp-dig-hint { font-size: 13px; font-weight: 700; color: var(--accent); min-height: 24px; display: flex; align-items: center; }
 .hp-dig-new.is-empty { border-style: dashed; box-shadow: none; background: transparent; align-items: center; justify-content: center; }
 .hp-shimmer {
@@ -351,8 +479,8 @@
 .hp-shimmer.short { width: 45%; height: 10px; }
 @keyframes hp-shimmer { to { background-position: -200% 0; } }
 .hp-note-sm mark {
-  background: color-mix(in srgb, #ff8a1f 40%, transparent); color: inherit;
-  border-radius: 4px; padding: 0 3px; box-shadow: inset 0 -2px 0 color-mix(in srgb, #ff7a00 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 32%, transparent); color: inherit;
+  border-radius: 4px; padding: 0 3px; box-shadow: inset 0 -2px 0 var(--accent);
 }
 .hp-dig-tool {
   position: absolute; top: -12px; right: 14px; width: 32px; height: 32px; border-radius: 10px;
@@ -391,6 +519,17 @@
 .hp-faq-item summary::after { content: '+'; color: var(--accent); font-size: 22px; font-weight: 600; line-height: 1; transition: transform 0.15s ease; }
 .hp-faq-item[open] summary::after { transform: rotate(45deg); }
 .hp-faq-item p { margin: 0; padding: 0 20px 18px; color: var(--text-muted); line-height: 1.6; }
+/* The card itself grows to show the answer (where the browser can animate
+   to auto height); elsewhere it opens at once. */
+.hp-faq { interpolate-size: allow-keywords; }
+.hp-faq-item::details-content {
+  height: 0; overflow: clip;
+  transition: height 0.32s cubic-bezier(.2,.7,.1,1), content-visibility 0.32s allow-discrete;
+}
+.hp-faq-item[open]::details-content { height: auto; }
+.hp-faq-item { transition: border-color 0.2s ease, background 0.2s ease; }
+.hp-faq-item[open] { border-color: var(--border-strong); background: var(--bg-hover); }
+@media (prefers-reduced-motion: reduce) { .hp-faq-item::details-content { transition: none; } }
 
 /* the end */
 .hp-final { background: radial-gradient(70% 80% at 50% 100%, var(--accent-soft), transparent 70%); }
@@ -413,8 +552,28 @@
 .hp-bottom-bar.is-on { transform: translateY(0); }
 
 /* scroll-in */
-.hp-reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.5s ease, transform 0.5s ease; }
-.hp-reveal.is-in { opacity: 1; transform: none; }
+/* Revealed with a mask wiping upward, not just a fade. */
+.hp-reveal {
+  opacity: 0; transform: translateY(14px);
+  clip-path: inset(0 0 100% 0 round 18px);
+  transition: clip-path 0.7s cubic-bezier(.2,.7,.1,1), opacity 0.4s ease, transform 0.7s cubic-bezier(.2,.7,.1,1);
+}
+.hp-reveal.is-in { opacity: 1; transform: none; clip-path: inset(-40px -40px -60px -40px round 18px); }
+@media (prefers-reduced-motion: reduce) { .hp-reveal { clip-path: none; transition: none; } }
+
+/* Pulse to confirm: a right answer rings once. */
+.hp-quiz-opt.is-right { animation: hp-confirm 0.6s ease-out; }
+@keyframes hp-confirm {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--text-success) 55%, transparent); transform: scale(1); }
+  30% { transform: scale(1.025); }
+  100% { box-shadow: 0 0 0 14px transparent; transform: scale(1); }
+}
+/* Icons crossfade in with scale and blur instead of popping. */
+.hp-quiz-opt svg, .hp-dig-new .hp-flip-tag svg, .hp-quiz-foot svg { animation: hp-icon-in 0.35s cubic-bezier(.2,.7,.1,1); }
+@keyframes hp-icon-in { from { opacity: 0; transform: scale(0.4); filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .hp-quiz-opt.is-right, .hp-quiz-opt svg, .hp-dig-new .hp-flip-tag svg, .hp-quiz-foot svg { animation: none; }
+}
 
 /* ── wider screens ── */
 @media (min-width: 600px) {
@@ -427,8 +586,9 @@
   .hp-footer { padding-bottom: 32px; }
 }
 @media (min-width: 900px) {
-  .hp-hero { padding: 72px 0 80px; }
-  .hp-hero-grid { grid-template-columns: 1.15fr 0.85fr; gap: 48px; }
+  .hp-hero { padding: 96px 0 0; min-height: min(860px, 100vh); }
+  .hp-hero-grid { padding-bottom: 300px; }
+  .hs-note-wrap { left: auto; right: max(6vw, calc((100vw - 1120px) / 2 + 20px)); margin-left: 0; bottom: 150px; width: 340px; }
   .hp-section { padding: 96px 0; }
   .hp-feature-grid { grid-template-columns: 1fr 1fr; gap: 64px; }
   .hp-feature-flip .hp-feature-copy { order: 2; }

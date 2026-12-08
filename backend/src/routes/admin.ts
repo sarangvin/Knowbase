@@ -13,7 +13,8 @@ import { waitUntil } from '@vercel/functions'
 import { runOnboarding } from '../onboarding/run.js'
 import { queueDepth, drainQueue, reconcileQueue } from '../onboarding/queue.js'
 import { requireOwner } from '../auth/session.js'
-import { isPlanTier, PLAN_TIERS } from '../plans.js'
+import { getGlobalVaultId } from '../vault/spaces.js'
+import { ANON_LIMITS, isPlanTier, PLAN_TIERS } from '../plans.js'
 import { asyncHandler } from '../middleware/asyncHandler.js'
 
 export const adminRouter = Router()
@@ -250,6 +251,14 @@ adminRouter.get('/usage', asyncHandler(async (_req, res) => {
     WHERE event_type = 'llm_call' AND created_at >= ${SINCE_QUOTA_RESET}
     GROUP BY 1 ORDER BY calls DESC
   `)).rows as { source: string; calls: number }[]
+  // Signed-out visitors' topics have no user to log a usage_event against,
+  // so their calls are counted on anon_tries instead. Shown here so this
+  // list still accounts for the key's day; they are not in the model rows.
+  const visitorCalls = await anonCallsToday()
+  if (visitorCalls > 0) {
+    bySource.push({ source: 'visitor topics (signed out, not in rows above)', calls: visitorCalls })
+    bySource.sort((a, b) => b.calls - a.calls)
+  }
 
   // How often each model refused and was skipped today. Benching is per
   // instance and forgotten on a cold start; this is the record of it across
@@ -337,6 +346,86 @@ adminRouter.get('/completions', asyncHandler(async (_req, res) => {
   `)).rows
 
   res.json({ rows, byUser })
+}))
+
+async function anonCallsToday(): Promise<number> {
+  const r = (await db.execute(sql`
+    SELECT coalesce(sum(model_calls), 0)::int AS n FROM anon_tries WHERE created_at >= ${SINCE_QUOTA_RESET}
+  `)).rows as { n: number }[]
+  return r[0]?.n ?? 0
+}
+
+/**
+ * Topics typed on the homepage by somebody not signed in (onboarding/
+ * tryTopic.ts): today's spend against ANON_LIMITS, and the last 100 rows.
+ *
+ * Refusals are not rows (nothing was written), so they are counted from the
+ * try_refused_* pixels over the last 24 hours. Visitors are a keyed hash of
+ * the address, shortened here: enough to see one person trying twice, not
+ * enough to be anything else.
+ */
+adminRouter.get('/visitors', asyncHandler(async (_req, res) => {
+  const [today] = (await db.execute(sql`
+    SELECT count(*)::int                                            AS topics,
+           count(*) FILTER (WHERE ready_at IS NOT NULL)::int        AS readable,
+           count(*) FILTER (WHERE status = 'failed')::int           AS failed,
+           count(DISTINCT visitor)::int                             AS visitors,
+           coalesce(sum(model_calls), 0)::int                       AS calls,
+           round(avg(extract(epoch FROM ready_at - created_at)))::int AS avg_ready_s,
+           max(extract(epoch FROM ready_at - created_at))::int      AS max_ready_s
+    FROM anon_tries
+    WHERE created_at >= ${SINCE_QUOTA_RESET}
+  `)).rows as {
+    topics: number; readable: number; failed: number; visitors: number; calls: number
+    avg_ready_s: number | null; max_ready_s: number | null
+  }[]
+
+  const keyCalls = (await db.execute(sql`
+    SELECT count(*)::int AS n FROM usage_events
+    WHERE event_type = 'llm_call' AND created_at >= ${SINCE_QUOTA_RESET}
+  `)).rows as { n: number }[]
+
+  const refusals = (await db.execute(sql`
+    SELECT name, coalesce(sum(count), 0)::int AS n
+    FROM pixels
+    WHERE name LIKE 'try_refused_%' AND hour > date_trunc('hour', now()) - interval '24 hours'
+    GROUP BY name
+  `)).rows as { name: string; n: number }[]
+
+  const rows = (await db.execute(sql`
+    SELECT id, created_at, topic, space, status, model_calls, error,
+           left(visitor, 8) AS visitor,
+           coalesce(jsonb_array_length(titles), 0)::int            AS planned,
+           extract(epoch FROM ready_at - created_at)::int          AS ready_s,
+           extract(epoch FROM updated_at - created_at)::int        AS total_s
+    FROM anon_tries
+    ORDER BY created_at DESC
+    LIMIT 100
+  `)).rows
+
+  // How many of each planned collection's notes made it into the library.
+  const spaces = [...new Set(rows.map((r) => r.space).filter((s): s is string => typeof s === 'string'))]
+  const written = new Map<string, number>()
+  const globalVaultId = await getGlobalVaultId()
+  if (spaces.length && globalVaultId) {
+    const counts = (await db.execute(sql`
+      SELECT split_part(n.path, '/', 2) AS space, count(*)::int AS n
+      FROM notes n
+      WHERE n.vault_id = ${globalVaultId}
+        AND n.path LIKE '%/Topics/%'
+        AND split_part(n.path, '/', 2) IN (${sql.join(spaces.map((s) => sql`${s}`), sql`, `)})
+      GROUP BY 1
+    `)).rows as { space: string; n: number }[]
+    for (const c of counts) written.set(c.space, c.n)
+  }
+
+  res.json({
+    limits: ANON_LIMITS,
+    today: { ...today, keyCalls: keyCalls[0]?.n ?? 0 },
+    quotaResetsInSeconds: await secondsToQuotaReset(),
+    refusals: Object.fromEntries(refusals.map((r) => [r.name.replace('try_refused_', ''), r.n])),
+    rows: rows.map((r) => ({ ...r, written: typeof r.space === 'string' ? written.get(r.space) ?? 0 : 0 })),
+  })
 }))
 
 /**

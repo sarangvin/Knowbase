@@ -46,7 +46,7 @@ export function TryWriting({ topic, onFailed }: { topic: string; onFailed: (mess
         <p className="ob-sub">
           {elapsed > 40_000
             ? 'Taking a little longer than usual. Still writing…'
-            : 'Your first note will open here in about 20 seconds. No account needed.'}
+            : 'Your first note will open here in about 20 seconds.'}
         </p>
         <ul className="try-steps">
           {STEPS.map((s) => (

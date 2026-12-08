@@ -24,6 +24,8 @@ export type ClientPixel =
   | 'save_overlay_signin'
   | 'save_overlay_dismiss'
   | 'preview_end_view'
+  | 'preview_prev_click'
+  | 'preview_path_click'
 
 export function pixel(name: ClientPixel): void {
   try {

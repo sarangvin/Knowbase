@@ -586,6 +586,10 @@ export const anonTries = pgTable(
     /** The plan's topic titles, in plan order. */
     titles: jsonb('titles').$type<string[]>(),
     modelCalls: integer('model_calls').notNull().default(0),
+    /** When the first note reached the library: how long the visitor waited. */
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    /** Why it stopped, when it did. For the admin Visitors tab. */
+    error: text('error'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

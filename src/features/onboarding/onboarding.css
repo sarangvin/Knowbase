@@ -343,6 +343,14 @@
   gap: 10px;
 }
 .preview-next-btn { min-width: 220px; justify-content: center; font-size: 16px; }
+.preview-next-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.preview-prev-btn { justify-content: center; font-size: 16px; }
+.preview-writing .preview-prev-btn { margin-top: 20px; }
+/* Notes already written can be opened from the path, back or ahead. */
+.preview-path .lp-step.is-open { cursor: pointer; }
+.preview-path .lp-step.is-open .lp-node { cursor: pointer; }
+.preview-path .lp-step.is-open:hover .lp-title { color: var(--accent); }
+.preview-path .lp-step.is-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 12px; }
 .preview-next-title { font-size: 13px; color: var(--text-muted); text-align: center; }
 .preview-writing { padding: 48px 0 8px; text-align: center; color: var(--text-muted); }
 .preview-writing .spinner { margin: 0 auto 20px; }

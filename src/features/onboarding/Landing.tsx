@@ -22,10 +22,11 @@
 // The sign-up mechanics (topic carried across Google sign-in, funnel pixels)
 // stay in Onboarding.tsx and come in as props.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { pickShowcase, SHOWCASES, type Showcase } from './showcase'
+import { pickShowcase, type Showcase } from './showcase'
+import { HeroScene } from './HeroScene'
 import { fetchLibrarySpaces, type LibrarySpace } from './onboardingApi'
 import { pixel } from '../../pixel'
-import { ArrowRight, Check, Eye, FileText, Flame, Highlighter, RabbitSolid, RotateCw, Search, Snowflake, Sparkles, X } from '../../ui/icons'
+import { ArrowRight, Check, Eye, Flame, Highlighter, RabbitSolid, RotateCw, Snowflake, Sparkles, X } from '../../ui/icons'
 import './landing.css'
 
 interface Props {
@@ -48,25 +49,91 @@ function useReveal(root: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = root.current
     if (!el) return
-    const items = [...el.querySelectorAll('.hp-reveal')]
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
-      items.forEach((i) => i.classList.add('is-in'))
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.querySelectorAll('.hp-reveal').forEach((i) => i.classList.add('is-in'))
       return
     }
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) {
-            e.target.classList.add('is-in')
-            io.unobserve(e.target)
-          }
-        }
-      },
-      { root: el, threshold: 0.15 },
-    )
-    items.forEach((i) => io.observe(i))
-    return () => io.disconnect()
+    // Measured on scroll rather than with an IntersectionObserver: the items
+    // start clipped by their mask, which the observer counts as off screen,
+    // and it only ever sees the nodes present when it was set up. This looks
+    // up whatever is on the page each time, so nothing can stay hidden.
+    let frame = 0
+    const check = () => {
+      frame = 0
+      const fold = el.clientHeight * 0.92
+      const top = el.getBoundingClientRect().top
+      el.querySelectorAll('.hp-reveal:not(.is-in)').forEach((i) => {
+        if (i.getBoundingClientRect().top - top < fold) i.classList.add('is-in')
+      })
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(check)
+    }
+    check()
+    el.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      cancelAnimationFrame(frame)
+    }
   }, [root])
+}
+
+/** "How it works", one step lit at a time as the page scrolls through it.
+ *  Stacked (phones): the card nearest the middle of the screen. Side by side
+ *  (wider screens): in order, by how far the section has scrolled past.
+ *  Classes are set on the elements directly, not through React: a re-render
+ *  would replace the class list and drop the reveal's is-in with it. */
+function useActiveStep(root: React.RefObject<HTMLElement | null>, list: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = root.current
+    const ul = list.current
+    if (!el || !ul) return
+    let frame = 0
+    const setActive = (n: number) => {
+      ul.classList.toggle('is-live', n >= 0)
+      ;[...ul.children].forEach((c, i) => c.classList.toggle('is-active', i === n))
+    }
+    const measure = () => {
+      frame = 0
+      const view = el.getBoundingClientRect()
+      const mid = view.top + view.height * 0.5
+      const cards = [...ul.children].map((c) => c.getBoundingClientRect())
+      if (!cards.length) return
+      const box = ul.getBoundingClientRect()
+      // Nothing lit until the section is on screen, and again once it has gone.
+      if (box.bottom < view.top + view.height * 0.15 || box.top > view.top + view.height * 0.85) {
+        setActive(-1)
+        return
+      }
+      const stacked = cards[cards.length - 1].top - cards[0].top > 8
+      if (stacked) {
+        let best = 0
+        cards.forEach((r, i) => {
+          if (Math.abs(r.top + r.height / 2 - mid) < Math.abs(cards[best].top + cards[best].height / 2 - mid)) best = i
+        })
+        setActive(best)
+      } else {
+        // From the row's top at 80% of the screen to its bottom at 35%.
+        const start = view.top + view.height * 0.8
+        const end = view.top + view.height * 0.35
+        const p = (start - box.top) / (start - end + box.height)
+        setActive(Math.min(cards.length - 1, Math.max(0, Math.floor(p * cards.length))))
+      }
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    measure()
+    el.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      cancelAnimationFrame(frame)
+    }
+  }, [root, list])
 }
 
 function StartForm({ p, where }: { p: Props; where: 'hero' | 'end' }) {
@@ -114,65 +181,6 @@ function StartForm({ p, where }: { p: Props; where: 'hero' | 'end' }) {
 
 // ── the pictures: the real app's pieces, drawn small ───────────────────────
 
-const reducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
-/** The hero picture: what the app does, in its own three steps. It types a
- *  topic, shows the notes Rabbithole writes for it, then a quiz question, and
- *  moves on to another topic, so "anything you are curious about" is shown
- *  rather than claimed. */
-function HeroDemo({ start }: { start: Showcase }) {
-  const [idx, setIdx] = useState(() => Math.max(0, SHOWCASES.indexOf(start)))
-  const s = SHOWCASES[idx]
-  const still = reducedMotion()
-  const [typed, setTyped] = useState(still ? s.collection.length : 0)
-  const [phase, setPhase] = useState(still ? 2 : 0) // 0 typing, 1 notes, 2 quiz
-
-  useEffect(() => {
-    if (still) return
-    setTyped(0)
-    setPhase(0)
-    const timers: number[] = []
-    const name = s.collection
-    for (let k = 1; k <= name.length; k++) timers.push(window.setTimeout(() => setTyped(k), 350 + k * 70))
-    const typedAt = 350 + name.length * 70
-    timers.push(window.setTimeout(() => setPhase(1), typedAt + 350))
-    timers.push(window.setTimeout(() => setPhase(2), typedAt + 1500))
-    timers.push(window.setTimeout(() => setIdx((n) => (n + 1) % SHOWCASES.length), typedAt + 6500))
-    return () => timers.forEach(clearTimeout)
-  }, [idx, still, s.collection])
-
-  const right = s.quiz.options[s.quiz.right]
-  return (
-    <div className="hp-phone hp-demo" aria-label={`Example: ${s.collection} turned into short notes and a quiz`}>
-      <div className="hp-demo-step"><span className="hp-demo-n">1</span> You name a topic</div>
-      <div className="hp-demo-input">
-        <Search width={15} height={15} />
-        <span>{s.collection.slice(0, typed)}</span>
-        {phase === 0 && <span className="hp-caret" />}
-      </div>
-
-      <div className={`hp-demo-step ${phase >= 1 ? 'is-on' : ''}`}><span className="hp-demo-n">2</span> Rabbithole writes short notes</div>
-      <div className={`hp-demo-notes ${phase >= 1 ? 'is-on' : ''}`}>
-        {s.path.slice(0, 3).map((t, i) => (
-          <div key={t} className={`hp-demo-row ${i === 0 ? 'is-done' : i === 1 ? 'is-next' : ''}`} style={{ transitionDelay: `${i * 120}ms` }}>
-            <span className="hp-demo-ico">{i === 0 ? <Check width={13} height={13} /> : <FileText width={13} height={13} />}</span>
-            <span className="hp-demo-title">{t}</span>
-            <span className="hp-demo-min">{i === 1 ? 'Read next' : '4 min'}</span>
-          </div>
-        ))}
-        <div className="hp-demo-more" style={{ transitionDelay: '360ms' }}>+ {s.path.length - 3} more, in order</div>
-      </div>
-
-      <div className={`hp-demo-step ${phase >= 2 ? 'is-on' : ''}`}><span className="hp-demo-n">3</span> A quick quiz makes it stick</div>
-      <div className={`hp-demo-quiz ${phase >= 2 ? 'is-on' : ''}`}>
-        <div className="hp-demo-q">{s.quiz.q}</div>
-        <div className="hp-demo-a"><Check width={13} height={13} /> {right}</div>
-      </div>
-    </div>
-  )
-}
-
 /** "Example" above each picture, so it reads as a sample of the app rather
  *  than as more text to read. */
 function Example({ label, children }: { label: string; children: React.ReactNode }) {
@@ -180,21 +188,6 @@ function Example({ label, children }: { label: string; children: React.ReactNode
     <div className="hp-example">
       <span className="hp-example-tag"><Eye width={13} height={13} /> {label}</span>
       {children}
-    </div>
-  )
-}
-
-function NoteMock({ s }: { s: Showcase }) {
-  return (
-    <div className="hp-card hp-note" aria-hidden="true">
-      <div className="hp-note-eyebrow">{s.collection} · 4 min read</div>
-      <div className="hp-note-title">{s.note.title}</div>
-      <p>{s.note.body}</p>
-      <div className="hp-note-points">
-        {s.note.points.map((pt) => (
-          <div key={pt}><Check width={14} height={14} /> {pt}</div>
-        ))}
-      </div>
     </div>
   )
 }
@@ -435,6 +428,8 @@ export function Landing(p: Props) {
   const heroCtaRef = useRef<HTMLDivElement>(null)
   const [library, setLibrary] = useState<LibrarySpace[]>([])
   const [showBar, setShowBar] = useState(false)
+  const stepsRef = useRef<HTMLDivElement>(null)
+  useActiveStep(rootRef, stepsRef)
   // One example topic per visit, shared by every picture (showcase.ts).
   const [show] = useState(pickShowcase)
   useReveal(rootRef)
@@ -484,15 +479,6 @@ export function Landing(p: Props) {
             <button className="hp-btn hp-btn-ghost" onClick={p.onLogIn}>
               Log in
             </button>
-            <button
-              className="hp-btn hp-btn-primary hp-btn-sm"
-              onClick={() => {
-                pixel('landing_cta_header')
-                scrollToTop()
-              }}
-            >
-              Get started
-            </button>
           </nav>
         </div>
       </header>
@@ -500,14 +486,15 @@ export function Landing(p: Props) {
       <main>
         {/* ── hero ── */}
         <section className="hp-hero">
+          <HeroScene s={show} scroller={rootRef} />
           <div className="hp-wrap hp-hero-grid">
             <div className="hp-hero-copy">
               <h1 className="hp-h1">
                 Fall down the <span className="hp-accent">right</span> rabbit holes.
               </h1>
               <p className="hp-lede">
-                Rabbithole turns anything you are curious about into a short path of five-minute notes, then makes it
-                stick with daily flashcards, quizzes and a streak.
+                Name anything you are curious about. Rabbithole writes it into a path of five-minute notes, then makes it
+                stick with flashcards, quizzes and a streak.
               </p>
               {p.error && <div className="hp-error">{p.error}</div>}
               <div ref={heroCtaRef}>
@@ -516,49 +503,44 @@ export function Landing(p: Props) {
               <div className="hp-hero-links">
                 {sample && (
                   <a className="hp-link" href={previewHref(sample)} onClick={() => pixel('landing_preview_click')}>
-                    Not sure yet? Read a free note first <ArrowRight />
+                    Or read a free note first <ArrowRight />
                   </a>
                 )}
-                <span className="hp-muted">No account needed to start.</span>
               </div>
-            </div>
-            <div className="hp-hero-art">
-              <HeroDemo start={show} />
+              {/* ── the library, live: right under the way in ── */}
+              {chips.length > 0 && (
+                <div className="hp-strip" aria-label="Ready-made collections" role="region">
+                  <p className="hp-strip-title">
+                    {library.length} collections ready to start · {topics.toLocaleString()} topics written
+                  </p>
+                  <div className="hp-marquee">
+                    <div className="hp-marquee-track">
+                      {[...chips, ...chips].map((s, i) => (
+                        <a
+                          key={`${s.key}-${i}`}
+                          className="hp-topic-chip"
+                          href={previewHref(s.name)}
+                          tabIndex={i >= chips.length ? -1 : 0}
+                          aria-hidden={i >= chips.length}
+                          onClick={() => pixel('landing_chip_click')}
+                        >
+                          {s.name}
+                          <span>{s.topicCount}</span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </section>
-
-        {/* ── the library, live ── */}
-        {chips.length > 0 && (
-          <section className="hp-strip" aria-label="Ready-made collections">
-            <p className="hp-strip-title">
-              {library.length} collections ready to start · {topics.toLocaleString()} topics written
-            </p>
-            <div className="hp-marquee">
-              <div className="hp-marquee-track">
-                {[...chips, ...chips].map((s, i) => (
-                  <a
-                    key={`${s.key}-${i}`}
-                    className="hp-topic-chip"
-                    href={previewHref(s.name)}
-                    tabIndex={i >= chips.length ? -1 : 0}
-                    aria-hidden={i >= chips.length}
-                    onClick={() => pixel('landing_chip_click')}
-                  >
-                    {s.name}
-                    <span>{s.topicCount}</span>
-                  </a>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
 
         {/* ── how it works ── */}
         <section className="hp-section">
           <div className="hp-wrap">
             <h2 className="hp-h2 hp-center hp-reveal">How it works</h2>
-            <div className="hp-steps">
+            <div className="hp-steps" ref={stepsRef}>
               {STEPS.map((s) => (
                 <div key={s.n} className="hp-step hp-reveal">
                   <span className="hp-step-n">{s.n}</span>
@@ -572,24 +554,6 @@ export function Landing(p: Props) {
 
         {/* ── reasons, one at a time ── */}
         <section className="hp-section hp-feature">
-          <div className="hp-wrap hp-feature-grid">
-            <div className="hp-feature-copy hp-reveal">
-              <span className="hp-kicker">Short on purpose</span>
-              <h2 className="hp-h2">Five-minute notes you will actually finish.</h2>
-              <p>
-                Every note is one idea, explained plainly, with the key points pulled out. No 40-minute videos,
-                no 300-page books. Read one with your morning coffee and you have learnt something today.
-              </p>
-            </div>
-            <div className="hp-feature-art hp-reveal">
-              <Example label="Example note">
-                <NoteMock s={show} />
-              </Example>
-            </div>
-          </div>
-        </section>
-
-        <section className="hp-section hp-feature hp-feature-flip">
           <div className="hp-wrap hp-feature-grid">
             <div className="hp-feature-copy hp-reveal">
               <span className="hp-kicker">Made to stick</span>
@@ -607,7 +571,7 @@ export function Landing(p: Props) {
           </div>
         </section>
 
-        <section className="hp-section hp-feature">
+        <section className="hp-section hp-feature hp-feature-flip">
           <div className="hp-wrap hp-feature-grid">
             <div className="hp-feature-copy hp-reveal">
               <span className="hp-kicker">A habit, not homework</span>
@@ -625,7 +589,7 @@ export function Landing(p: Props) {
           </div>
         </section>
 
-        <section className="hp-section hp-feature hp-feature-flip">
+        <section className="hp-section hp-feature">
           <div className="hp-wrap hp-feature-grid">
             <div className="hp-feature-copy hp-reveal">
               <span className="hp-kicker">Follow your curiosity</span>
