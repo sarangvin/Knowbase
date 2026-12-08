@@ -519,7 +519,7 @@ export function Landing(p: Props) {
                     Not sure yet? Read a free note first <ArrowRight />
                   </a>
                 )}
-                <span className="hp-muted">No card needed. Sign up with Google in one tap.</span>
+                <span className="hp-muted">No account needed to start.</span>
               </div>
             </div>
             <div className="hp-hero-art">

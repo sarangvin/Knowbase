@@ -13,7 +13,7 @@
 //
 // The demo card rocks right then left with the two stamps the real note
 // shows, so the picture and the gesture match. On a desktop there is no
-// swipe: the hint points at "Mark reviewed" instead.
+// swipe: the hint points at "Next topic" instead.
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useVault } from '../../vault/vaultStore'
@@ -91,7 +91,7 @@ export function FinishHint({ active, touch }: { active: boolean; touch: boolean 
                 <span className="fh-stamp no">Not interested</span>
               </>
             ) : (
-              <span className="fh-button">Mark reviewed</span>
+              <span className="fh-button">Next topic</span>
             )}
           </div>
           {touch && <span className="fh-finger" />}
@@ -109,7 +109,7 @@ export function FinishHint({ active, touch }: { active: boolean; touch: boolean 
           <>
             <div className="fh-title">Finish a note when you have read it</div>
             <p className="fh-line-text">
-              Press <strong>Mark reviewed</strong> at the end of the notes, then <strong>Interested</strong> to
+              Press <strong>Next topic</strong> at the end of the notes, then <strong>Interested</strong> to
               finish it or <strong>Not interested</strong> to skip it.
             </p>
           </>

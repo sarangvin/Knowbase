@@ -16,6 +16,9 @@ export interface UsageEvent {
 }
 
 export async function logUsageEvent(event: UsageEvent): Promise<void> {
+  // Model calls made for a visitor who has not signed in have nobody to log
+  // against; they are counted on their own row instead (onboarding/tryTopic.ts).
+  if (!event.userId) return
   try {
     await db.insert(usageEvents).values({
       userId: event.userId,

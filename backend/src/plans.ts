@@ -139,6 +139,30 @@ export function atLeastPro(tier?: string | null): boolean {
  *  day before anything is refused. */
 export const NEW_ACCOUNTS_DAILY_MODEL_CALLS = 300
 
+/** Limits on topics written for visitors who have not signed in
+ *  (routes/try.ts). A topic the library already holds costs nothing and is
+ *  never counted; these only bound writing a new one, which is a plan plus
+ *  five drafts, about six model calls.
+ *
+ *  Sized against the free tier: Flash-Lite's ~1,000 requests a day across the
+ *  two models, of which new accounts already share 300. */
+export const ANON_LIMITS = {
+  /** Model calls every signed-out visitor together may spend in one of the
+   *  provider's quota days: about twenty new topics. */
+  dailyModelCalls: 120,
+  /** New topics one visitor (one address) may have written in any rolling
+   *  24 hours. More than that, and signing in is the way to keep going. */
+  perVisitorPerDay: 2,
+  /** New topics started by everyone together in one minute. A topic fires a
+   *  plan and then a draft at once against a 15-a-minute model limit, and
+   *  readers share that limit. */
+  perMinute: 3,
+  /** Stop writing for visitors once the whole key has spent this many calls
+   *  since the quota reset, whatever their own share says, so signed-in
+   *  readers always keep the last of the day. */
+  keyCeiling: 750,
+} as const
+
 /** Which limits apply to this account. Pro and Max win outright: they are
  *  either paid for or granted by hand from the admin panel, and in both
  *  cases the point is the higher limits, approved or not. Otherwise unapproved

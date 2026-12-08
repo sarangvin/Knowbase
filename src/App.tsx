@@ -47,6 +47,14 @@ export default function App() {
   const [previewSpace, setPreviewSpace] = useState<string | null>(readLink)
   useKeybindings()
 
+  // The reader is a history entry of its own (`/?read=`): opened by pushState
+  // from the homepage, left with Back. Either way the address decides.
+  useEffect(() => {
+    const sync = () => setPreviewSpace(readLink())
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [])
+
   // On boot: resume whatever the visitor already had. A previously-opened
   // local folder wins (it was an explicit choice and needs no network), then
   // a signed-in, approved account goes straight to its cloud vault.

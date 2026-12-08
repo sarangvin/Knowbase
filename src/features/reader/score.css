@@ -80,7 +80,7 @@
 }
 
 
-/* ── Mark reviewed ──────────────────────────────────────────────────────
+/* ── Next topic (finishing a note) ──────────────────────────────────────────────────────
    Sits inline in the note, directly under the AI Notes prose, so it is
    already inside .note-container's column — it must not re-declare the
    column's width or side padding, only the space above and below that

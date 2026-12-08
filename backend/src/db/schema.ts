@@ -562,3 +562,32 @@ export const shortLinks = pgTable('short_links', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   lastClickAt: timestamp('last_click_at', { withTimezone: true }),
 })
+
+/**
+ * Topics typed by somebody who has not signed in (routes/try.ts). Each row is
+ * one collection written for a visitor: it is what the per-visitor and shared
+ * limits count, and it remembers the plan so a collection whose later notes
+ * are still being written can show its whole path. No user, no IP: `visitor`
+ * is a keyed hash of the address, only ever compared with itself.
+ */
+export const anonTries = pgTable(
+  'anon_tries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    visitor: text('visitor').notNull(),
+    /** normalizeTopic() of what was typed, so a repeat finds this row. */
+    topicKey: text('topic_key').notNull(),
+    topic: text('topic').notNull(),
+    /** The library collection it was written into, once planned. */
+    space: text('space'),
+    /** 'running' until the first note is in the library, then 'readable';
+     *  'done' when every note has been tried; 'failed'. */
+    status: text('status').notNull().default('running'),
+    /** The plan's topic titles, in plan order. */
+    titles: jsonb('titles').$type<string[]>(),
+    modelCalls: integer('model_calls').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('anon_tries_created_idx').on(t.createdAt), index('anon_tries_visitor_idx').on(t.visitor, t.createdAt), index('anon_tries_topic_idx').on(t.topicKey)],
+)

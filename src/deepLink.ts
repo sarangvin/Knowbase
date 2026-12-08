@@ -62,20 +62,33 @@ export function clearReadLink(): void {
 
 const PREVIEWED_KEY = 'rabbithole.previewed'
 
-/** The note they read in the preview before signing up, so landing in their
- *  new collection does not hand them the same note again. */
-export function markPreviewed(title: string): void {
+/** The notes read without an account, by collection, so signing in keeps the
+ *  place: they are marked read in the new copy and it opens on the next one.
+ *  localStorage, so it survives the trip through Google and a visit the
+ *  next day. */
+export function markPreviewed(space: string, titles: string[]): void {
   try {
-    sessionStorage.setItem(PREVIEWED_KEY, title)
+    localStorage.setItem(PREVIEWED_KEY, JSON.stringify({ space, titles, at: Date.now() }))
   } catch {
-    // they may see it twice; nothing worse
+    // they may see one twice; nothing worse
   }
 }
 
-export function previewedTitle(): string | null {
+export function previewedTitles(space?: string): string[] {
   try {
-    return sessionStorage.getItem(PREVIEWED_KEY)
+    const raw = JSON.parse(localStorage.getItem(PREVIEWED_KEY) ?? 'null') as { space?: string; titles?: unknown } | null
+    if (!raw || !Array.isArray(raw.titles)) return []
+    if (space && raw.space !== space) return []
+    return raw.titles.filter((t): t is string => typeof t === 'string')
   } catch {
-    return null
+    return []
+  }
+}
+
+export function clearPreviewed(): void {
+  try {
+    localStorage.removeItem(PREVIEWED_KEY)
+  } catch {
+    // nothing to clear
   }
 }

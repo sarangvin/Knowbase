@@ -17,6 +17,7 @@ import { CollectionSuggestion } from './CollectionSuggestion'
 import { RabbitSolid, Eye, Cloud, Pencil, ArrowRight, Sparkles, User } from '../../ui/icons'
 import { pixel } from '../../pixel'
 import { Landing } from './Landing'
+import { TryWriting } from './TryWriting'
 import './onboarding.css'
 
 export function Onboarding() {
@@ -37,6 +38,8 @@ export function Onboarding() {
   const [examples] = useState(randomTopicPlaceholder)
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
+  // A topic being written for a visitor who has not signed in.
+  const [trying, setTrying] = useState<string | null>(null)
 
   // One button, two meanings — signed out or signed in — and the difference
   // is the user's state, not something they should have to reason about
@@ -51,8 +54,12 @@ export function Onboarding() {
     setPendingTopic(t)
 
     if (user == null) {
-      pixel('signup_click')
-      loginWithGoogle() // full-page redirect; the topic is waiting when we return
+      // No account needed to start: the topic is written into the library
+      // and they read it straight away (TryWriting, then LibraryPreview).
+      // Signing in comes later, to keep their progress.
+      pixel('try_submit')
+      clearPendingTopic()
+      setTrying(t)
       return
     }
     // Signed in: hand the topic to the server and go to their own Learn home,
@@ -136,6 +143,18 @@ export function Onboarding() {
   // Someone who has not signed up gets the full homepage: why, how, and the
   // way in (Landing.tsx). The card below is for a signed-in account that
   // lands here without a vault open.
+  if (user == null && trying) {
+    return (
+      <TryWriting
+        topic={trying}
+        onFailed={(msg) => {
+          setTrying(null)
+          setLocalError(msg || null)
+        }}
+      />
+    )
+  }
+
   if (user == null) {
     return (
       <Landing

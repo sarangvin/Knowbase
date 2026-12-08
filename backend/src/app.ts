@@ -21,6 +21,7 @@ import { emailRouter } from './routes/email.js'
 import { accountRouter } from './routes/account.js'
 import { notificationsRouter } from './routes/notifications.js'
 import { bootstrapRouter } from './routes/bootstrap.js'
+import { tryRouter } from './routes/try.js'
 import { ModelTimeoutError } from './llm/meter.js'
 import { NewAccountBudgetError } from './usage/allowance.js'
 import { trackInstance } from './usage/instances.js'
@@ -97,6 +98,7 @@ export function createApp() {
   app.use('/api/pixel', pixelRouter)
   app.use('/api/email', emailRouter)
   app.use('/api/draft-notes', draftNotesRouter)
+  app.use('/api/try', tryRouter)
   app.use('/api/onboarding', onboardingRouter)
   app.use('/api/quiz', quizRouter)
   app.use('/api/flashcards', flashcardsRouter)

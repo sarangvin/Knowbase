@@ -4,7 +4,7 @@
 // Questions — and the last two are optional exercises. So there are two
 // places a reader can finish:
 //
-//   Under AI Notes — a "Mark reviewed" button, where the reading ends.
+//   Under AI Notes — a "Next topic" button, where the reading ends.
 //   Everywhere, because it is the only control a pointer gets and the one
 //   that makes finishing cheap: no scrolling past a question list to say
 //   you read the prose.
@@ -31,7 +31,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, RefObject } from 'react'
 import type { Note } from '../../vault/types'
-import { Check, RotateCw } from '../../ui/icons'
+import { ArrowRight, Check } from '../../ui/icons'
 import { useScrollReview } from './useScrollReview'
 import { InterestSwipe } from './InterestSwipe'
 import { ReviewDialog, type ReviewScores } from './ReviewDialog'
@@ -172,8 +172,9 @@ export function ReviewBar({
         onClick={ask}
         title={writable ? detail : 'This vault is read-only.'}
       >
-        {done ? <Check width={15} height={15} /> : <RotateCw width={15} height={15} />}
-        {done ? 'Review complete' : busy ? 'Saving…' : 'Mark reviewed'}
+        {done && <Check width={15} height={15} />}
+        {done ? 'Review complete' : busy ? 'Saving…' : 'Next topic'}
+        {!done && !busy && <ArrowRight width={15} height={15} />}
       </button>
       <span className={'review-hint' + (error && !asking ? ' is-error' : '')}>
         {(!asking && error) || (writable ? detail : 'This vault is read-only.')}

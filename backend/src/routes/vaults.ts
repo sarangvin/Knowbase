@@ -25,6 +25,7 @@ import { firePixel } from '../usage/pixel.js'
 import { NOT_HIDDEN } from '../vault/hidden.js'
 import { topicPath } from '../vault/firstNote.js'
 import { allIcons } from '../vault/topicIcons.js'
+import { pendingTitlesFor } from '../onboarding/tryTopic.js'
 import { frontmatterValue } from '../vault/frontmatter.js'
 import { isSkippedNote } from '../vault/skipped.js'
 import { SPACE_ROOT, spaceOf, normalizeTopic, getOrCreatePersonalVaultId, getGlobalVaultId, adoptSpaceInto, contributeToLibrary, archivedSpaces, setSpaceArchived, deleteSpace } from '../vault/spaces.js'
@@ -47,20 +48,32 @@ vaultsRouter.get('/library/preview', asyncHandler(async (req, res) => {
   const space = typeof req.query.space === 'string' ? req.query.space.trim() : ''
   const globalVaultId = space && !space.includes('/') ? await getGlobalVaultId() : null
   const path = globalVaultId ? await topicPath(globalVaultId, space) : []
-  const note = path[0]
-  if (!note) {
+  if (!path.length) {
     res.status(404).json({ error: 'no such collection in the library' })
     return
   }
-  res.set('Cache-Control', 'public, max-age=300')
+  // Any note along the path, so a visitor who has not signed in can read on
+  // with "Next topic". `at` past the end answers with no note, which is how
+  // the reader learns the rest is still being written.
+  const at = Math.max(0, Math.min(Number.parseInt(String(req.query.at ?? '0'), 10) || 0, 50))
+  const note = path[at] ?? null
+  // A topic a visitor just asked for: its later notes are still being
+  // written. Their titles come from the plan so the path is whole at once.
+  const written = new Set(path.map((t) => t.title))
+  const pending = ((await pendingTitlesFor(space)) ?? []).filter((t) => !written.has(t))
+  res.set('Cache-Control', pending.length ? 'no-store' : 'public, max-age=300')
   res.json({
     space,
-    title: note.title,
-    content: note.content,
-    topicCount: path.length,
-    // What comes after it, titles only: the preview draws the start of the
-    // learning path, and the bodies stay behind the sign-up.
-    next: path.slice(1, 4).map((t) => ({ title: t.title, needs: t.needs, brief: frontmatterValue(t.content, 'brief')?.replace(/^"|"$/g, '') || null })),
+    at,
+    title: note?.title ?? null,
+    content: note?.content ?? null,
+    topicCount: path.length + pending.length,
+    // The whole path in study order, titles and briefs only; the bodies come
+    // one at a time.
+    topics: [
+      ...path.map((t) => ({ title: t.title, needs: t.needs, brief: frontmatterValue(t.content, 'brief')?.replace(/^"|"$/g, '') || null, pending: false })),
+      ...pending.map((title) => ({ title, needs: [] as string[], brief: null, pending: true })),
+    ],
   })
 }))
 vaultsRouter.use(requireAuth)

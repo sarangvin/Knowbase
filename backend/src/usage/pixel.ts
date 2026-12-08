@@ -20,6 +20,8 @@ export const SERVER_PIXELS = [
   'onboarding_start',
   'onboarding_ready',
   'onboarding_failed',
+  'try_start',
+  'try_ready',
   'vault_created',
   'note_completed',
   'note_not_interested',
@@ -45,6 +47,12 @@ export const CLIENT_PIXELS = [
   'landing_cta_end',
   'landing_preview_click',
   'landing_chip_click',
+  'try_submit',
+  'preview_next_click',
+  'save_overlay_view',
+  'save_overlay_signin',
+  'save_overlay_dismiss',
+  'preview_end_view',
 ] as const
 
 export type PixelName = (typeof SERVER_PIXELS)[number] | (typeof CLIENT_PIXELS)[number]

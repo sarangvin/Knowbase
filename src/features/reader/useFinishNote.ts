@@ -1,6 +1,6 @@
 // Finishing a note: the one write, whichever way the reader got there.
 //
-// There are four ways to finish a topic now — the Mark reviewed button, the
+// There are four ways to finish a topic now — the Next topic button, the
 // swipe-up sheet at the foot of the note, the card either of those opens,
 // and (on a phone) throwing the note itself left or right. They must agree
 // on everything: whether this note can still be finished today, whether a

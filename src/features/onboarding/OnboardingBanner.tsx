@@ -28,8 +28,9 @@ import {
   type OnboardingJob,
 } from './onboardingApi'
 import { Sparkles, ArrowRight, X } from '../../ui/icons'
-import { computeNextUp, lastReviewedDay } from '../automated-graph/engine'
-import { previewedTitle } from '../../deepLink'
+import { computeNextUp, lastReviewedDay, localDay, spaceOfPath } from '../automated-graph/engine'
+import { clearPreviewed, previewedTitles } from '../../deepLink'
+import { upsertFrontmatterValue } from '../../vault/parse'
 import './onboarding.css'
 
 /** Slow enough not to be a background load on a phone, fast enough that the
@@ -71,14 +72,31 @@ function hasFinishedAnything(): boolean {
   return false
 }
 
+/** Progress from before signing in: the notes read in the signed-out reader
+ *  (LibraryPreview) are marked read in the copy just adopted, so the path,
+ *  the quiz and the flashcards start from where they were. Only notes not
+ *  already finished, and only once: the record is cleared after. */
+async function applyPreviewed(space: string): Promise<void> {
+  const titles = new Set(previewedTitles(space))
+  if (!titles.size) return
+  const { index, saveNote } = useVault.getState()
+  if (!index) return
+  for (const n of index.notes.values()) {
+    if (spaceOfPath(n.path) !== space || !titles.has(n.title) || lastReviewedDay(n.frontmatter)) continue
+    let raw = upsertFrontmatterValue(n.raw, 'last_reviewed', localDay())
+    raw = upsertFrontmatterValue(raw, 'confidence', 1)
+    await saveNote(n.path, raw).catch(() => {})
+  }
+}
+
 /** The note Next Up would open first: a drafted one, never a stub. */
 function firstNoteOf(space: string): string | null {
   const index = useVault.getState().index
   if (!index) return null
   const { ranked } = computeNextUp(index, space)
-  // Already read in the signed-out preview: start them on the one after it.
-  const seen = previewedTitle()
-  const unread = ranked.filter((t) => t.title !== seen)
+  // Already read before signing in: start them on the one after those.
+  const seen = new Set(previewedTitles(space))
+  const unread = ranked.filter((t) => !seen.has(t.title))
   return (unread.find((t) => !t.pending) ?? unread[0] ?? ranked[0])?.path ?? null
 }
 
@@ -223,12 +241,21 @@ export function OnboardingBanner() {
       // collection goes straight into its first note: no card to find, no
       // Next Up dashboard in between. Anyone who has finished a note before
       // knows the way and stays where they are.
-      if (job.space && !hasFinishedAnything()) {
+      const firstTime = !!job.space && !hasFinishedAnything()
+      // Read before signing in: marked read in this copy, for anyone. Asked
+      // before the marks are written, since they would make anybody look
+      // like they had finished something.
+      const carried = !!job.space && previewedTitles(job.space).length > 0
+      if (job.space && (firstTime || carried)) {
         const alreadyPersonal = source instanceof RemoteVaultSource && source.mode === 'personal'
         if (!alreadyPersonal) await loadRemote()
         else await refreshVault()
         const first = firstNoteOf(job.space)
-        if (first && useVault.getState().activeView()?.kind !== 'note') openNote(first, { replace: true })
+        if (carried) {
+          await applyPreviewed(job.space)
+          clearPreviewed()
+        }
+        if (first && (firstTime || carried) && useVault.getState().activeView()?.kind !== 'note') openNote(first, { replace: true })
       }
       await ackOnboarding(job.topic)
       setJob((j) => (j && j.topic === job.topic ? { ...j, acknowledged: true } : j))

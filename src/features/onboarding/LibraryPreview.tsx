@@ -1,27 +1,58 @@
-// `/?read=<Collection>`: the first note of a library collection, readable
-// before signing up. Reel links point here so somebody who just watched a
-// reel about Norse mythology reads about Norse mythology, and only then is
-// asked for an account — which starts that same collection for them.
-import { useEffect, useState, type CSSProperties } from 'react'
+// `/?read=<Collection>`: a library collection, readable without an account.
+//
+// It is where a typed topic lands for somebody who has not signed in (the
+// homepage writes it first, see tryApi.ts) and where reel links point. They
+// read the first note, press "Next topic" to read on, and the first press asks
+// them, once, to sign in so their progress is kept. Signing in copies this
+// collection into their own vault with what they read marked as read
+// (OnboardingBanner), and opens it on the next note.
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useVault } from '../../vault/vaultStore'
 import { splitFrontmatter } from '../../vault/parse'
 import { extractSection } from '../../vault/sections'
 import { MarkdownView } from '../reader/MarkdownView'
 import { setPendingTopic } from './pendingTopic'
-import { clearReadLink, markPreviewed } from '../../deepLink'
+import { clearReadLink, markPreviewed, previewedTitles } from '../../deepLink'
 import { pixel } from '../../pixel'
-import { ArrowRight, Check, Lock, RabbitSolid, Star } from '../../ui/icons'
+import { ArrowRight, Check, RabbitSolid, Star, X } from '../../ui/icons'
 import '../automated-graph/dashboards.css'
 import '../reader/noteview.css'
 import './onboarding.css'
 
+interface PathTopic {
+  title: string
+  needs: string[]
+  brief: string | null
+  /** Planned, still being written. */
+  pending: boolean
+}
+
 interface Preview {
   space: string
-  title: string
-  content: string
-  topicCount: number
-  /** The topics after this one, in study order. */
-  next?: { title: string; needs: string[]; brief?: string | null }[]
+  at: number
+  /** Null when the note at `at` is still being written. */
+  title: string | null
+  content: string | null
+  topics: PathTopic[]
+}
+
+/** Shown once per browser: after that, "Next topic" just goes. */
+const NUDGE_KEY = 'rabbithole.saveNudgeShown'
+const POLL_MS = 4000
+
+function nudgeShown(): boolean {
+  try {
+    return localStorage.getItem(NUDGE_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+function setNudgeShown(): void {
+  try {
+    localStorage.setItem(NUDGE_KEY, '1')
+  } catch {
+    // shown again next time; harmless
+  }
 }
 
 /** Same sway as the Next Up path (Dashboards.tsx), so it reads as one route. */
@@ -31,18 +62,43 @@ function swayOf(i: number): number {
 
 export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () => void }) {
   const loginWithGoogle = useVault((s) => s.loginWithGoogle)
+  // Back where they left off: the notes read on an earlier visit are behind them.
+  const [at, setAt] = useState(() => previewedTitles(space).length)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [failed, setFailed] = useState(false)
+  const [overlay, setOverlay] = useState<'save' | 'end' | null>(null)
+  const read = useRef<string[]>(previewedTitles(space))
+  const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    fetch(`/api/vaults/library/preview?space=${encodeURIComponent(space)}`)
-      .then((r) => (r.ok ? (r.json() as Promise<Preview>) : Promise.reject(new Error(String(r.status)))))
-      .then((p) => {
+    let cancelled = false
+    let timer: number | undefined
+    const load = async () => {
+      try {
+        const r = await fetch(`/api/vaults/library/preview?space=${encodeURIComponent(space)}&at=${at}`)
+        if (!r.ok) throw new Error(String(r.status))
+        const p = (await r.json()) as Preview
+        if (cancelled) return
+        // Resumed past the end (the collection was read to the end earlier):
+        // start on its last note rather than on nothing.
+        if (!p.title && at > 0 && at >= p.topics.length) {
+          setAt(p.topics.length - 1)
+          return
+        }
         setPreview(p)
-        pixel('preview_view')
-      })
-      .catch(() => setFailed(true))
-  }, [space])
+        if (at === 0) pixel('preview_view')
+        // Still being written: look again shortly.
+        if (!p.title) timer = window.setTimeout(() => void load(), POLL_MS)
+      } catch {
+        if (!cancelled) setFailed(true)
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [space, at])
 
   // Nothing to show (renamed collection, typo in a link): the normal landing.
   useEffect(() => {
@@ -52,13 +108,42 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
     }
   }, [failed, onLeave])
 
+  const remember = useCallback(() => {
+    const title = preview?.title
+    if (title && !read.current.includes(title)) read.current = [...read.current, title]
+    markPreviewed(space, read.current)
+  }, [preview, space])
+
   const signUp = () => {
-    if (!preview) return
     pixel('preview_signup_click')
-    setPendingTopic(preview.space)
-    markPreviewed(preview.title)
+    remember()
+    setPendingTopic(space)
     clearReadLink()
     loginWithGoogle()
+  }
+
+  const advance = () => {
+    setOverlay(null)
+    setAt((n) => n + 1)
+    scroller.current?.scrollTo({ top: 0 })
+  }
+
+  const nextTopic = () => {
+    if (!preview?.title) return
+    pixel('preview_next_click')
+    remember()
+    if (at + 1 >= preview.topics.length) {
+      pixel('preview_end_view')
+      setOverlay('end')
+      return
+    }
+    if (!nudgeShown()) {
+      setNudgeShown()
+      pixel('save_overlay_view')
+      setOverlay('save')
+      return
+    }
+    advance()
   }
 
   if (!preview) {
@@ -69,33 +154,59 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
     )
   }
 
+  const topics = preview.topics
+  const next = topics[at + 1]
   // The prose only: the reader's own sections (My Notes, Questions) are for
   // after they have a copy.
-  const body = splitFrontmatter(preview.content).body
-  const notes = extractSection(preview.content, 'AI Notes')?.text ?? body
-  const next = preview.next ?? []
-  // The start of the learning path, drawn the way Next Up draws it: the note
-  // they just read checked off, the next one as the step to tap, and what
-  // follows still locked until they have an account.
-  const steps = [
-    { title: preview.title, state: 'done' as const, meta: 'Just read' },
-    ...next.map((t, i) => ({
-      title: t.title,
-      state: i === 0 ? ('current' as const) : ('locked' as const),
-      meta: i === 0 ? (t.brief ?? 'Up next') : t.needs.length ? `After ${t.needs.join(', ')}` : 'Locked',
-    })),
-  ]
+  const notes = preview.content
+    ? (extractSection(preview.content, 'AI Notes')?.text ?? splitFrontmatter(preview.content).body)
+    : null
+  const steps = topics.map((t, i) => ({
+    title: t.title,
+    state: i < at ? ('done' as const) : i === at ? ('current' as const) : ('locked' as const),
+    meta:
+      i < at
+        ? 'Read'
+        : i === at
+          ? 'Reading now'
+          : t.pending
+            ? 'Being written'
+            : (t.brief ?? (t.needs.length ? `After ${t.needs.join(', ')}` : 'Up next')),
+  }))
 
   return (
     <div className="preview-page">
       <header className="preview-top">
         <RabbitSolid width={22} height={22} />
-        <span>Rabbithole · {preview.space}</span>
+        <span className="preview-top-name">Rabbithole · {preview.space}</span>
+        <span className="preview-top-count">
+          {Math.min(at + 1, topics.length)} of {topics.length}
+        </span>
+        <button className="preview-top-signin" onClick={signUp}>
+          Sign in
+        </button>
       </header>
-      <div className="note-scroll preview-scroll">
+      <div className="note-scroll preview-scroll" ref={scroller}>
         <div className="note-container">
-          <h1 className="note-title">{preview.title}</h1>
-          <MarkdownView content={notes} />
+          {preview.title && notes != null ? (
+            <>
+              <h1 className="note-title">{preview.title}</h1>
+              <MarkdownView content={notes} />
+              <div className="preview-next">
+                <button className="ob-btn primary preview-next-btn" onClick={nextTopic}>
+                  Next topic <ArrowRight />
+                </button>
+                {next && <span className="preview-next-title">Up next: {next.title}</span>}
+              </div>
+            </>
+          ) : (
+            <div className="preview-writing">
+              <div className="spinner" />
+              <h1 className="note-title">{topics[at]?.title ?? 'Your next note'}</h1>
+              <p>This note is still being written. It will open here on its own in a moment.</p>
+            </div>
+          )}
+
           <div className="dv preview-path">
             <ol className="lp">
               {steps.map((st, i) => (
@@ -105,20 +216,16 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
                   style={{ '--sway': `${swayOf(i)}px` } as CSSProperties}
                 >
                   <div className="lp-node-wrap">
-                    {st.state === 'current' && <span className="lp-bubble">Next</span>}
-                    <button
-                      className="lp-node"
-                      onClick={st.state === 'done' ? undefined : signUp}
-                      aria-label={`${st.title} (${st.state === 'current' ? 'sign in to read next' : st.state})`}
-                    >
+                    {st.state === 'current' && <span className="lp-bubble">Now</span>}
+                    <span className="lp-node" aria-label={`${st.title} (${st.meta})`}>
                       {st.state === 'done' ? (
                         <Check width={26} height={26} strokeWidth={3} />
-                      ) : st.state === 'locked' ? (
-                        <Lock width={22} height={22} />
-                      ) : (
+                      ) : st.state === 'current' ? (
                         <Star width={30} height={30} fill="currentColor" strokeWidth={1.5} />
+                      ) : (
+                        <span className="preview-node-n">{i + 1}</span>
                       )}
-                    </button>
+                    </span>
                   </div>
                   <div className="lp-label">
                     <span className="lp-title">{st.title}</span>
@@ -128,9 +235,10 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
               ))}
             </ol>
           </div>
+
           <div className="preview-cta">
             <p className="preview-cta-line">
-              To continue reading the next topic{next[0] ? <>, <strong>{next[0].title}</strong></> : null}
+              Sign in to save your progress, keep a daily streak and get flashcards on what you read.
             </p>
             <button className="ob-btn primary" onClick={signUp}>
               <ArrowRight /> Sign in with Google
@@ -147,6 +255,54 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
           </div>
         </div>
       </div>
+
+      {overlay && (
+        <div className="save-overlay" role="dialog" aria-modal="true" aria-labelledby="save-overlay-title">
+          <div className="save-card">
+            {overlay === 'save' && (
+              <button className="save-close" aria-label="Keep reading without saving" onClick={() => {
+                pixel('save_overlay_dismiss')
+                advance()
+              }}>
+                <X width={18} height={18} />
+              </button>
+            )}
+            <div className="save-badge">
+              <Check width={22} height={22} strokeWidth={3} />
+            </div>
+            <h2 id="save-overlay-title" className="save-title">
+              {overlay === 'save' ? 'Save your progress' : `You've read all of ${preview.space}`}
+            </h2>
+            <p className="save-text">
+              {overlay === 'save'
+                ? `You've finished ${read.current.length === 1 ? 'your first topic' : `${read.current.length} topics`}. Sign in with Google to keep your place, start a daily streak and get flashcards on what you read.`
+                : 'Sign in with Google to keep it, and Rabbithole will write the next topics for you, built on what you have read.'}
+            </p>
+            <button
+              className="ob-btn primary save-signin"
+              onClick={() => {
+                pixel('save_overlay_signin')
+                signUp()
+              }}
+              autoFocus
+            >
+              <ArrowRight /> Sign in with Google
+            </button>
+            {overlay === 'save' ? (
+              <button className="ob-linklike" onClick={() => {
+                pixel('save_overlay_dismiss')
+                advance()
+              }}>
+                Keep reading without saving
+              </button>
+            ) : (
+              <button className="ob-linklike" onClick={() => setOverlay(null)}>
+                Not now
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -18,6 +18,12 @@ export type ClientPixel =
   | 'landing_cta_end'
   | 'landing_preview_click'
   | 'landing_chip_click'
+  | 'try_submit'
+  | 'preview_next_click'
+  | 'save_overlay_view'
+  | 'save_overlay_signin'
+  | 'save_overlay_dismiss'
+  | 'preview_end_view'
 
 export function pixel(name: ClientPixel): void {
   try {
