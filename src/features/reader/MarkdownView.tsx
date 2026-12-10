@@ -1,4 +1,4 @@
-import { useEffect, useState, isValidElement, type ReactNode } from 'react'
+import { useEffect, useState, isValidElement, type CSSProperties, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkWikiLink } from './remarkWikiLink'
@@ -99,6 +99,31 @@ function WikiLink({ url, children }: { url: string; children: ReactNode }) {
   )
 }
 
+/** A note's picture (backend/src/notes/image.ts writes it), with its caption
+ *  and credit. */
+function NoteFigure({ src, alt, title }: { src: string; alt: string; title: string }) {
+  const [gone, setGone] = useState(false)
+  const [caption, author, licence, size] = title.split(' | ')
+  const [w, h] = size.split('x').map(Number)
+  const file = src.match(/\/commons\/(?:thumb\/)?\w\/\w\w\/([^/]+)/)?.[1]
+  // Deleted or renamed at Wikimedia: the note reads fine without it.
+  if (gone) return null
+  return (
+    <figure className="note-figure" style={{ '--ratio': w / h } as CSSProperties}>
+      <img src={src} alt={alt} width={w} height={h} loading="lazy" draggable={false} onError={() => setGone(true)} />
+      <figcaption>
+        {caption}{' '}
+        <a href={`https://commons.wikimedia.org/wiki/File:${file}`} target="_blank" rel="noreferrer">
+          {author}, {licence}
+        </a>
+      </figcaption>
+    </figure>
+  )
+}
+
+const NOTE_IMAGE_SRC = /^https:\/\/(upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//
+const NOTE_IMAGE_TITLE = /^.+ \| .+ \| .+ \| \d+x\d+$/
+
 interface MarkdownProps {
   content: string
   depth?: number
@@ -123,6 +148,17 @@ export function Markdown({ content, depth = 0, notePath = '' }: MarkdownProps) {
               {children}
             </a>
           )
+        },
+        // A note's picture is a paragraph holding one image; a <figure> cannot
+        // sit inside a <p>, so the paragraph itself becomes the figure.
+        p({ node, children }) {
+          const only = node?.children.length === 1 ? node.children[0] : null
+          if (only?.type === 'element' && only.tagName === 'img') {
+            const { src, alt, title } = only.properties
+            if (NOTE_IMAGE_SRC.test(String(src)) && NOTE_IMAGE_TITLE.test(String(title)))
+              return <NoteFigure src={String(src)} alt={String(alt ?? '')} title={String(title)} />
+          }
+          return <p>{children}</p>
         },
         img({ src, alt }) {
           const url = typeof src === 'string' ? src : ''

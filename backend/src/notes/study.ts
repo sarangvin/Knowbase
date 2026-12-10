@@ -30,6 +30,7 @@
 // generated, so reading does not trust the stored data blindly: a quiz item is
 // kept only while its question is still in the note, and a card only while
 // its term still appears in the note's text.
+import { withoutImages } from './image.js'
 import { meteredGeminiCall } from '../llm/meter.js'
 import { parseQuestions } from './questions.js'
 
@@ -245,7 +246,7 @@ export function contextOfNote(raw: string): string {
   if (!m || m.index == null) return ''
   const rest = raw.slice(m.index + m[0].length)
   const next = rest.search(/^##\s+/m)
-  return (next === -1 ? rest : rest.slice(0, next)).trim().slice(0, 1800)
+  return withoutImages(next === -1 ? rest : rest.slice(0, next)).trim().slice(0, 1800)
 }
 
 /** One model call for one note. Returns the cleaned material — which can be

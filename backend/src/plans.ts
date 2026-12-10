@@ -45,6 +45,9 @@ export interface PlanLimits {
   /** Highlight-to-new-note links, in any rolling 24 hours (notes/highlight.ts).
    *  Each one is a model call to name the topic and a drafted note. */
   highlightsPerDay: number
+  /** Notes written for this account may carry a picture (notes/image.ts):
+   *  one more model call each, to look at the candidates. */
+  noteImages: boolean
 }
 
 const PLANS: Record<string, PlanLimits> = {
@@ -70,6 +73,7 @@ const PLANS: Record<string, PlanLimits> = {
     sourcesPerDay: 0,
     recheckSources: false,
     highlightsPerDay: 1,
+    noteImages: false,
   },
   free: {
     activeCollections: 5,
@@ -89,6 +93,7 @@ const PLANS: Record<string, PlanLimits> = {
     sourcesPerDay: 0,
     recheckSources: false,
     highlightsPerDay: 1,
+    noteImages: false,
   },
   pro: {
     activeCollections: UNLIMITED,
@@ -104,6 +109,7 @@ const PLANS: Record<string, PlanLimits> = {
     sourcesPerDay: 30,
     recheckSources: false,
     highlightsPerDay: 10,
+    noteImages: true,
   },
   // Everything Pro has, and the features that cost real money per use —
   // checking sources again now, search grounding when it goes live. Granted
@@ -119,6 +125,7 @@ const PLANS: Record<string, PlanLimits> = {
     sourcesPerDay: 100,
     recheckSources: true,
     highlightsPerDay: 20,
+    noteImages: true,
   },
 }
 

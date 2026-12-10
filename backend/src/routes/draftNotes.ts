@@ -18,6 +18,7 @@ import { requireAuth, requireApproved } from '../auth/session.js'
 import { asyncHandler } from '../middleware/asyncHandler.js'
 import { validateVaultPath, PathError } from '../vault/pathValidation.js'
 import { primaryModel } from '../llm/models.js'
+import { imageOptions } from '../notes/image.js'
 import { draftOne, type DraftRequestItem } from '../onboarding/draftNote.js'
 import { logUsageEvent } from '../usage/logEvent.js'
 
@@ -83,7 +84,7 @@ draftNotesRouter.post('/', asyncHandler(async (req, res) => {
       // five concurrent calls is the fastest way to trip it. Nobody is
       // waiting on this, so latency is not the constraint it was client-side.
       for (const item of items) {
-        const content = await draftOne(apiKey, model, space, item, siblings)
+        const content = await draftOne(apiKey, model, space, item, siblings, userId, 'draft-note', await imageOptions(userId, vaultId, space))
         if (!content) continue
         // Re-read immediately before writing: the user has their vault open
         // and may well have edited this very note while we were drafting it.

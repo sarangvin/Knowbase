@@ -11,6 +11,7 @@
 // The writer lives on the server because answering is rate-limited and costs
 // a model call. src/features/reader/questionsFormat.ts is the matching reader for
 // display; if this grammar changes, that file changes with it.
+import { withoutImages } from './image.js'
 import { and, eq } from 'drizzle-orm'
 import { db } from '../db/client.js'
 import { notes } from '../db/schema.js'
@@ -151,7 +152,7 @@ export function contextOf(raw: string): string {
   const start = m.index + m[0].length
   const rest = raw.slice(start)
   const next = rest.search(/\n##\s+/)
-  return (next < 0 ? rest : rest.slice(0, next)).trim().slice(0, 4000)
+  return withoutImages(next < 0 ? rest : rest.slice(0, next)).trim().slice(0, 4000)
 }
 
 const SYSTEM = `You answer a study question about one specific note, for the person who wrote the note's collection.

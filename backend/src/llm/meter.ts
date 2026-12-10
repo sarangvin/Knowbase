@@ -45,6 +45,8 @@ export interface MeteredCallOptions {
    *  work that should run on its own quota — the study backfill on Gemma —
    *  and must not spend the Flash-Lite requests interactive use depends on. */
   models?: string[]
+  /** Pictures for the model to look at, base64. */
+  images?: { mimeType: string; data: string }[]
 }
 
 /** Thrown when a call is cut off for taking too long. Its own type because
@@ -192,7 +194,7 @@ export async function meteredGeminiCall(
     const began = Date.now()
     try {
       let acc = ''
-      for await (const chunk of streamGeminiChat(apiKey, system, user, m, (u) => { usage = u }, ac.signal)) {
+      for await (const chunk of streamGeminiChat(apiKey, system, user, m, (u) => { usage = u }, ac.signal, opts.images)) {
         acc += chunk
       }
       return acc

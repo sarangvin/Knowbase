@@ -81,6 +81,8 @@ export async function* streamGeminiChat(
    *  body keeps arriving, and a caller that "gave up" is still holding the
    *  invocation it was trying to release. */
   signal?: AbortSignal,
+  /** Pictures sent after the text, in order. */
+  images?: { mimeType: string; data: string }[],
 ): AsyncGenerator<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${apiKey}`
   const res = await fetch(url, {
@@ -89,7 +91,7 @@ export async function* streamGeminiChat(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: user }] }],
+      contents: [{ role: 'user', parts: [{ text: user }, ...(images ?? []).map((inlineData) => ({ inlineData }))] }],
       // Gemma 4 thinks at length before answering unless told not to: a
       // study-material prompt took 75-115s with it on. "minimal" is the
       // lowest level these models accept (a thinking budget of 0 is

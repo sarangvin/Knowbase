@@ -7,6 +7,7 @@
 // drift — the same reason fillPlaceholder below patches the placeholder in
 // place rather than rebuilding the note from scratch.
 import { meteredGeminiCall } from '../llm/meter.js'
+import { IMAGE_SCHEMA_PROMPT, cleanWish, findNoteImage, type ImageOptions, type NoteImage } from '../notes/image.js'
 import { STUDY_SCHEMA_PROMPT, cleanTerms, quizFromModel, writeStudy } from '../notes/study.js'
 
 export interface DraftRequestItem {
@@ -18,7 +19,7 @@ export interface DraftRequestItem {
   placeholder: string
 }
 
-const NOTE_SYSTEM_PROMPT = `You are writing the first draft of a study note for someone who is about to learn a
+const notePrompt = (withImage: boolean) => `You are writing the first draft of a study note for someone who is about to learn a
 subtopic for the first time. You will be given the overall subject, the subtopic, and the
 other subtopics in their learning plan.
 
@@ -38,7 +39,8 @@ Rules:
   // The study material for this note, written from the note you just wrote. Flashcards and the quiz are
   // built from it later without asking anyone again, so it has to be right. "n" is the question's
   // position in "questions" above, starting at 1.
-  ${STUDY_SCHEMA_PROMPT}
+  ${withImage ? `${IMAGE_SCHEMA_PROMPT}
+  ` : ''}${STUDY_SCHEMA_PROMPT}
 }
 - Every question comes with its answer. The reader sees the question first and
   reveals the answer when they want it, so the answer must stand on its own and
@@ -73,6 +75,10 @@ function sanitizeInline(t: string): string {
     .trim()
 }
 
+function paragraphsOf(overview: string): string[] {
+  return sanitizeBlock(overview).split(/\n{2,}/).filter((p) => p.trim())
+}
+
 /** Replaces the "## AI Notes" section of the placeholder in place. Rebuilding
  *  the whole note here would duplicate the client's frontmatter logic and let
  *  the two drift; the placeholder already has correct frontmatter, title and
@@ -87,9 +93,14 @@ function fillPlaceholder(
   overview: string,
   keyPoints: string[],
   questions: DraftQuestion[],
+  image: NoteImage | null,
 ): string {
+  const paragraphs = paragraphsOf(overview)
+  // Under the paragraph it illustrates, never above the first: the note opens
+  // with what the thing is.
+  if (image) paragraphs.splice(image.after, 0, image.markdown)
   const ai =
-    sanitizeBlock(overview) +
+    paragraphs.join('\n\n') +
     (keyPoints.length ? '\n\n**Key points**\n\n' + keyPoints.map((k) => `- ${sanitizeInline(k)}`).join('\n') : '')
 
   let out = placeholder.replace(
@@ -124,6 +135,8 @@ export async function draftOne(
   /** Whose quota the call is spent on, for the usage figures in admin. */
   userId?: string,
   source = 'draft-note',
+  /** From imageOptions (notes/image.ts). Left out, the note is words only. */
+  images?: ImageOptions,
 ): Promise<string | null> {
   const others = siblings.filter((t) => t !== item.title)
   const user = `Overall subject: "${space}"
@@ -135,13 +148,14 @@ Write the first-draft study note for "${item.title}" as specified.`
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const raw = await meteredGeminiCall(apiKey, NOTE_SYSTEM_PROMPT, user, { userId, source }, model)
+      const raw = await meteredGeminiCall(apiKey, notePrompt(!!images), user, { userId, source }, model)
       const parsed = JSON.parse(stripFence(raw)) as {
         overview?: unknown
         key_points?: unknown
         questions?: unknown
         terms?: unknown
         quiz?: unknown
+        image?: unknown
       }
       const overview = typeof parsed.overview === 'string' ? parsed.overview.trim() : ''
       if (!overview) continue
@@ -162,7 +176,20 @@ Write the first-draft study note for "${item.title}" as specified.`
             })
             .filter((x) => x.q)
         : []
-      const filled = fillPlaceholder(item.placeholder, overview, strings(parsed.key_points), questions)
+      const wish = images ? cleanWish(parsed.image) : null
+      const image =
+        images && wish
+          ? await findNoteImage({
+              apiKey,
+              title: item.title,
+              space,
+              paragraphs: paragraphsOf(overview),
+              wish,
+              avoid: images.avoid,
+              userId,
+            })
+          : null
+      const filled = fillPlaceholder(item.placeholder, overview, strings(parsed.key_points), questions, image)
       // Study material for flashcards and the quiz, from the same call. The
       // question texts are what fillPlaceholder wrote, so the quiz items key
       // to them exactly. A draft with none still stands: the backfill picks

@@ -25,6 +25,7 @@
 // The result is written into the note's "Useful Links" section inside a
 // marked block, so finding sources again replaces only what this wrote and
 // never the links a reader added by hand.
+import { withoutImages } from './image.js'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { meteredGeminiCall } from '../llm/meter.js'
@@ -57,7 +58,7 @@ function aiNotesOf(raw: string): string {
   if (!m || m.index == null) return ''
   const rest = raw.slice(m.index + m[0].length)
   const next = rest.search(/^##\s+/m)
-  return (next === -1 ? rest : rest.slice(0, next)).trim()
+  return withoutImages(next === -1 ? rest : rest.slice(0, next)).trim()
 }
 
 function plain(md: string): string {

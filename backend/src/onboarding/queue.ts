@@ -22,6 +22,7 @@ import { draftQueue, notes, onboardingJobs } from '../db/schema.js'
 import { primaryModel } from '../llm/models.js'
 import { timeoutFor } from '../llm/meter.js'
 import { draftOne } from './draftNote.js'
+import { IMAGE_WORST_CASE_MS, imageOptions } from '../notes/image.js'
 import { SPACE_ROOT, contributeToLibrary } from '../vault/spaces.js'
 import { isHidden } from '../vault/hidden.js'
 
@@ -56,7 +57,7 @@ const TIME_BUDGET_MS = 210_000
  *  The budget is checked against now + THIS, not elapsed alone. Checking
  *  elapsed alone is the bug that killed /grow: a job could legally start at
  *  39.9s and then run for 28 more, half a minute past the ceiling. */
-const WORST_CASE_JOB_MS = timeoutFor('queue-draft') + 5_000
+const WORST_CASE_JOB_MS = timeoutFor('queue-draft') + IMAGE_WORST_CASE_MS + 5_000
 
 /** How long a claimed job is treated as still in flight.
  *
@@ -330,6 +331,7 @@ export async function drainQueue(limit = BATCH, deadline?: number): Promise<Drai
           job.siblings,
           job.userId,
           'queue-draft',
+          await imageOptions(job.userId, job.vaultId, job.space),
         )
         if (!content) throw new Error('draft returned nothing')
 

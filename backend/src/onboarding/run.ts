@@ -19,6 +19,7 @@ import { notes, onboardingJobs } from '../db/schema.js'
 import { primaryModel } from '../llm/models.js'
 import { generateLearningPlan } from './plan.js'
 import { draftOne } from './draftNote.js'
+import { imageOptions } from '../notes/image.js'
 import { buildTopicNote, buildNextUpNote, dedupeSegments } from './notePlan.js'
 import {
   SPACE_ROOT,
@@ -221,6 +222,7 @@ async function buildCollection(userId: string, topic: string): Promise<void> {
           titles,
           userId,
           'onboarding-draft',
+          await imageOptions(userId, vaultId, space),
         )
       : null
 
