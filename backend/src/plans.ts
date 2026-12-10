@@ -77,7 +77,7 @@ const PLANS: Record<string, PlanLimits> = {
     recheckSources: false,
     highlightsPerDay: 1,
     imagesToStart: 5,
-    imagesPerDay: 1,
+    imagesPerDay: 2,
   },
   free: {
     activeCollections: 5,
@@ -98,7 +98,7 @@ const PLANS: Record<string, PlanLimits> = {
     recheckSources: false,
     highlightsPerDay: 1,
     imagesToStart: 5,
-    imagesPerDay: 1,
+    imagesPerDay: 2,
   },
   pro: {
     activeCollections: UNLIMITED,
@@ -163,7 +163,7 @@ export const NEW_ACCOUNTS_DAILY_MODEL_CALLS = 300
 export const ANON_LIMITS = {
   /** Picture searches, counted as for a free account (PlanLimits). */
   imagesToStart: 5,
-  imagesPerDay: 1,
+  imagesPerDay: 2,
   /** Model calls every signed-out visitor together may spend in one of the
    *  provider's quota days: about twenty new topics. */
   dailyModelCalls: 120,

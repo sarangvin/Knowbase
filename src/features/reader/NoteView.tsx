@@ -102,8 +102,6 @@ export function NoteView({ path, heading }: { path: string; heading?: string }) 
     if (ownCloud && note) logNoteOpen(path)
   }, [ownCloud, path, note != null])
 
-  useNotePicture(note, mode !== 'edit', scrollRef)
-
   const finisher = useFinishNote(note, touch, () => {
     trackScroll()
     return {
@@ -112,6 +110,7 @@ export function NoteView({ path, heading }: { path: string; heading?: string }) 
       scrollTop: scrollRef.current?.scrollTop ?? 0,
     }
   })
+  useNotePicture(note?.path, mode !== 'edit', scrollRef)
 
   // On a phone the note is the top card of the deck: throw it right for more
   // like this, left for not, and the note Next Up would pick is revealed

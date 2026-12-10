@@ -2,7 +2,9 @@
 
 1. **Trigger.** Anybody keeps a topic note open for a second and a half, and
    that note has never been looked at. The text is already on screen; the
-   picture appears in it later, or on a later visit.
+   picture appears in it later, or on a later visit. Once that note has its
+   answer, the same is asked for the note that comes next, so its picture is
+   there by the time they reach it. Looking ahead spends the same allowance.
 2. **Steps.**
    - Signed in: `src/features/reader/useNotePicture.ts` posts
      `/api/notes/image`, then re-reads that one note. Visitors:
@@ -20,7 +22,7 @@
    illustrates, and `image_checked: <day> found|nothing-to-see|no-candidates|none-fit`
    in the frontmatter. One `image_searches` row per search, for the limits.
 4. **Limits** (`plans.ts`). Visitors and free accounts: five searches to start,
-   then one in any 24 hours, and `FREE_IMAGES_PER_DAY` between all of them.
+   then two in any 24 hours, and `FREE_IMAGES_PER_DAY` between all of them.
    Pro and Max: a number a day. A stored answer is never counted.
 5. **Invariants.**
    - A note is looked at once, for everyone. A model or Wikimedia failure

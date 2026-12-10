@@ -38,6 +38,10 @@ import { SPACE_ROOT } from '../vault/spaces.js'
 
 const UA = 'RabbitholeImages/1.0 (+https://rabbitholelearn.app)'
 const FETCH_MS = 6_000
+/** The two models with 500 requests a day. Not the rest of the chain: those
+ *  have twenty each, which are there for writing notes when these are down,
+ *  and a picture can wait for another visit. */
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
 const WISH_MS = 25_000
 /** The note is already on screen and readable without it. */
 const PICK_MS = 30_000
@@ -344,7 +348,7 @@ export async function findNoteImage(o: {
             o.apiKey,
             WISH_SYSTEM,
             `Subject: ${o.space}\nNote: ${o.title}\n\n${o.paragraphs.join('\n\n').slice(0, 3000)}`,
-            { userId: o.userId, source: 'note-image-wish', timeoutMs: WISH_MS },
+            { userId: o.userId, source: 'note-image-wish', models: MODELS, timeoutMs: WISH_MS },
           ),
         ),
       ) as { image?: unknown }
@@ -382,7 +386,7 @@ ${o.paragraphs.map((p, i) => `Paragraph ${i + 1}: ${p}`).join('\n\n')}
 
 Candidates, in the order the pictures are attached:
 ${shown.map(({ c }, i) => `${i + 1}. ${c.file}${c.description ? ` — ${c.description}` : ''}`).join('\n')}`,
-    { userId: o.userId, source: 'note-image', timeoutMs: PICK_MS, images: shown.map((s) => s.img) },
+    { userId: o.userId, source: 'note-image', models: MODELS, timeoutMs: PICK_MS, images: shown.map((s) => s.img) },
   )
   const a = JSON.parse(fenced(raw)) as { pick?: unknown; caption?: unknown; alt?: unknown; after_paragraph?: unknown }
   const picked = typeof a.pick === 'number' ? shown[a.pick - 1]?.c : undefined

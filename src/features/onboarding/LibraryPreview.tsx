@@ -120,35 +120,49 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
   }, [space, at])
 
   // A note nobody has had a picture looked for on yet: ask, once it has been
-  // open a moment (backend/src/notes/picture.ts). The library keeps it.
+  // open a moment (backend/src/notes/picture.ts). The library keeps it. Then
+  // the same for the next note, so its picture is there when they get to it.
   const asked = useRef(new Set<string>())
   useEffect(() => {
-    const { title, content } = preview ?? {}
-    if (!title || !content || asked.current.has(title) || !unpictured(content, splitFrontmatter(content).frontmatter)) return
-    const timer = window.setTimeout(async () => {
+    if (!preview?.title) return
+    let left = false
+    const ask = async (note: Preview, ahead: boolean) => {
+      const { title, content } = note
+      if (!title || !content || asked.current.has(title) || !unpictured(content, splitFrontmatter(content).frontmatter)) return
       asked.current.add(title)
+      const res = await fetch('/api/vaults/library/image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ space, title }),
+      })
+      const found = ((await res.json()) as { content?: string | null }).content
+      if (!found) {
+        // Worth one more try when they do open it.
+        if (ahead) asked.current.delete(title)
+        return
+      }
+      const restore = scroller.current && holdPlace(scroller.current)
+      // Whichever note is open by now, only the one it was asked for changes.
+      setPreview((p) => (p?.title === title ? { ...p, content: found } : p))
+      cache.current.forEach((req, n) =>
+        cache.current.set(n, req.then((p) => (p.title === title ? { ...p, content: found } : p))),
+      )
+      if (restore) requestAnimationFrame(restore)
+    }
+    const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch('/api/vaults/library/image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ space, title }),
-        })
-        const found = ((await res.json()) as { content?: string | null }).content
-        if (!found) return
-        const el = scroller.current
-        const restore = el && holdPlace(el)
-        // Only the note it was asked for, if it is still the one open; kept
-        // for coming back to either way.
-        setPreview((p) => (p?.title === title ? { ...p, content: found } : p))
-        cache.current.forEach((req, n) =>
-          cache.current.set(n, req.then((p) => (p.title === title ? { ...p, content: found } : p))),
-        )
-        if (restore) requestAnimationFrame(restore)
+        await ask(preview, false)
+        // Already fetched for "Next topic", unless it is still being written.
+        const next = left ? undefined : await cache.current.get(preview.at + 1)
+        if (next && !left) await ask(next, true)
       } catch {
-        // The note is whole without it.
+        // The notes are whole without them.
       }
     }, DWELL_MS)
-    return () => window.clearTimeout(timer)
+    return () => {
+      left = true
+      window.clearTimeout(timer)
+    }
   }, [preview, space])
 
   // Nothing to show (renamed collection, typo in a link): the normal landing.
