@@ -14,6 +14,7 @@ import { Questions } from './Questions'
 import { parseQuestions, questionsSection } from './questionsFormat'
 import { extractSection, removeSection } from '../../vault/sections'
 import { FindSources } from './FindSources'
+import { useNotePicture } from './useNotePicture'
 import { HighlightBar } from '../highlight/HighlightBar'
 import { FinishHint } from './FinishHint'
 import { useHighlight } from '../highlight/highlightStore'
@@ -100,6 +101,8 @@ export function NoteView({ path, heading }: { path: string; heading?: string }) 
   useEffect(() => {
     if (ownCloud && note) logNoteOpen(path)
   }, [ownCloud, path, note != null])
+
+  useNotePicture(note, mode !== 'edit', scrollRef)
 
   const finisher = useFinishNote(note, touch, () => {
     trackScroll()

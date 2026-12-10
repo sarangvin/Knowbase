@@ -25,7 +25,10 @@ import { firePixel } from '../usage/pixel.js'
 import { NOT_HIDDEN } from '../vault/hidden.js'
 import { topicPath } from '../vault/firstNote.js'
 import { allIcons } from '../vault/topicIcons.js'
-import { pendingTitlesFor } from '../onboarding/tryTopic.js'
+import { pendingTitlesFor, visitorKey } from '../onboarding/tryTopic.js'
+import { pictureFor } from '../notes/picture.js'
+import { ANON_LIMITS } from '../plans.js'
+import { ipOf } from './try.js'
 import { frontmatterValue } from '../vault/frontmatter.js'
 import { isSkippedNote } from '../vault/skipped.js'
 import { SPACE_ROOT, spaceOf, normalizeTopic, getOrCreatePersonalVaultId, getGlobalVaultId, adoptSpaceInto, contributeToLibrary, archivedSpaces, setSpaceArchived, deleteSpace } from '../vault/spaces.js'
@@ -75,6 +78,23 @@ vaultsRouter.get('/library/preview', asyncHandler(async (req, res) => {
       ...pending.map((title) => ({ title, needs: [] as string[], brief: null, pending: true })),
     ],
   })
+}))
+/** The picture for a library note a visitor is reading (notes/picture.ts).
+ *  Named by its place in the library, never by a path, so only a note the
+ *  preview shows can be asked about. `content` is null when nothing changed. */
+vaultsRouter.post('/library/image', asyncHandler(async (req, res) => {
+  const space = typeof req.body?.space === 'string' ? req.body.space.trim() : ''
+  const globalVaultId = space && !space.includes('/') ? await getGlobalVaultId() : null
+  const note = globalVaultId ? (await topicPath(globalVaultId, space)).find((t) => t.title === req.body?.title) : undefined
+  if (!note) {
+    res.status(404).json({ error: 'no such note in the library' })
+    return
+  }
+  const content = await pictureFor(
+    { visitor: visitorKey(ipOf(req)), toStart: ANON_LIMITS.imagesToStart, perDay: ANON_LIMITS.imagesPerDay, free: true },
+    note.path,
+  )
+  res.json({ content })
 }))
 vaultsRouter.use(requireAuth)
 // Cloud vaults used to be behind owner approval, leaving an unapproved

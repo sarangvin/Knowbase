@@ -291,17 +291,3 @@ problem is a full shelf sends them away for nothing.
 - **500 requests/day** on `gemini-3.5-flash-lite` at ~6 calls per onboarding
   is roughly 80 new spaces per day. Tracked in the admin Usage tab; the
   ceiling itself has not moved.
-
-## Pictures in notes (Pro and Max)
-
-A note drafted for an account whose plan has `noteImages` (`plans.ts`) may carry
-one picture. The drafter says whether the subject has something to look at and
-what to search for; `notes/image.ts` gathers freely licensed candidates from
-Wikipedia and Wikimedia Commons; a second model call (`note-image` in usage)
-looks at them and picks one, or none, with its caption and the paragraph it goes
-under. Any failure leaves the note without a picture, never without its text.
-
-It is stored as a plain markdown image whose title is
-`caption | author | licence | WxH`, and the reader draws that as a captioned
-figure with a credit linking to the file's Commons page. The library keeps the
-picture when it takes a copy of the note, so anyone adopting it sees it too.

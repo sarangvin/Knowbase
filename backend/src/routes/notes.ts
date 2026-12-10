@@ -15,6 +15,7 @@ import { getOrCreatePersonalVaultId, spaceOf } from '../vault/spaces.js'
 import { limitsFor, isUnlimited, remainingOf, tierOf, atLeastPro } from '../plans.js'
 import { usageEvents } from '../db/schema.js'
 import { findSources, writeSources, hasSourcesBlock, sourcesCheckedOn } from '../notes/sources.js'
+import { pictureFor } from '../notes/picture.js'
 import { findPhrase, linkPhrase, nameTopic, existingTopic, createTopic, MAX_HIGHLIGHT_WORDS } from '../notes/highlight.js'
 import { logUsageEvent } from '../usage/logEvent.js'
 import {
@@ -322,6 +323,34 @@ notesRouter.post('/sources', asyncHandler(async (req, res) => {
   const fresh = await loadOwnNote(vaultId, path)
   if (fresh && result.sources.length) await writeOwnNote(vaultId, path, writeSources(fresh.content, result.sources, day))
   res.json({ sources: result.sources, claims: result.claims.length, pagesRead: result.pagesRead })
+}))
+
+/**
+ * The reader opened a note that has never been looked at for a picture: find
+ * one, or copy the one the library has (notes/picture.ts). Asked for by the
+ * page itself, not a button, so every "no" is a quiet `changed: false`.
+ */
+notesRouter.post('/image', asyncHandler(async (req, res) => {
+  const user = req.user!
+  const path = noteParam(req.body?.path)
+  if (!path || !spaceOf(path) || !path.includes('/Topics/')) {
+    res.status(400).json({ error: 'path of a topic note required' })
+    return
+  }
+  // The owner gets Max's rules whatever their plan row says.
+  const tier = user.role === 'owner' ? 'max' : tierOf(user)
+  const plan = limitsFor(tier)
+  const content = await pictureFor(
+    {
+      userId: user.id,
+      vaultId: await getOrCreatePersonalVaultId(user.id),
+      toStart: plan.imagesToStart,
+      perDay: plan.imagesPerDay,
+      free: !atLeastPro(tier),
+    },
+    path,
+  )
+  res.json({ changed: content != null })
 }))
 
 /** Highlight links made in the last 24 hours, read off the note_write events

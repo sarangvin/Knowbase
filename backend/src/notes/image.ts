@@ -1,8 +1,14 @@
 // One picture for a note, where a picture helps.
 //
+// Looked for when somebody opens the note (notes/picture.ts, which also has
+// the limits), not when it is written: most drafted notes are never opened,
+// and this way the notes that already exist get one too. It is stored in the
+// note, so a note is only ever looked at once.
+//
 // Three steps, each allowed to say "no picture":
-//   1. The drafter (onboarding/draftNote.ts), writing the note, says whether
-//      the subject is something you can see and what to look for.
+//   1. A text call reads the note and says whether there is something to see
+//      (a thing, a place, or the standard diagram of an idea) and what to
+//      look for.
 //   2. Wikimedia is asked for freely licensed files: the lead image of the
 //      Wikipedia article it named, and a Commons search.
 //   3. Gemini looks at the candidates beside the note's own paragraphs,
@@ -20,42 +26,35 @@
 //   ![alt](url "caption | author | licence | 960x640")
 // The reader draws that title as a caption and credit (NoteFigure in
 // src/features/reader/MarkdownView.tsx). The credit links to the file's
-// Commons page, which carries the full licence.
-//
-// Only for plans with `noteImages` (plans.ts): Pro and Max.
+// Commons page, which carries the full licence. The frontmatter line
+// `image_checked` says the note has been looked at and how it went, so one
+// without a picture is not searched for again on every visit, and one whose
+// picture the reader deleted does not get it back.
 import { and, eq, like } from 'drizzle-orm'
 import { db } from '../db/client.js'
-import { notes, users } from '../db/schema.js'
+import { notes } from '../db/schema.js'
 import { meteredGeminiCall } from '../llm/meter.js'
-import { limitsFor, tierOf } from '../plans.js'
 import { SPACE_ROOT } from '../vault/spaces.js'
 
 const UA = 'RabbitholeImages/1.0 (+https://rabbitholelearn.app)'
 const FETCH_MS = 6_000
-/** Nobody is waiting on it, and half of this is the second model's turn. */
+const WISH_MS = 25_000
+/** The note is already on screen and readable without it. */
 const PICK_MS = 30_000
-/** The longest this can add to a draft, for the queue's time budget: three
- *  rounds of Wikimedia requests and the look at the pictures. */
-export const IMAGE_WORST_CASE_MS = FETCH_MS * 3 + PICK_MS
 const MAX_CANDIDATES = 6
 const MIN_WIDTH = 500
 
-/** What the drafter asks for. */
-export interface ImageWish {
+/** What to look for. */
+interface ImageWish {
   article: string
   search: string
 }
 
-export interface ImageOptions {
-  /** Files already used in this collection, so two notes do not share one. */
-  avoid: string[]
-}
-
-export interface NoteImage {
-  markdown: string
-  /** 1-based: the paragraph of the overview it goes under. */
-  after: number
-}
+export type ImageResult =
+  | { markdown: string; /** The paragraph it goes under, word for word. */ under: string }
+  /** Looked properly and there is none, which is worth remembering. A failure
+   *  (model down, Wikimedia unreachable) throws instead, so it is not. */
+  | { none: 'nothing-to-see' | 'no-candidates' | 'none-fit' }
 
 interface Candidate {
   file: string
@@ -67,15 +66,24 @@ interface Candidate {
   licence: string
 }
 
-/** Added to the drafter's JSON shape when the note may have a picture. */
-export const IMAGE_SCHEMA_PROMPT = `"image": {             // or null. A real photograph, map, artwork or diagram that would help a beginner
-                          // understand THIS subtopic. Null for anything abstract with nothing to look at
-                          // (a negotiation tactic, a management idea); most such notes are better without.
-    "article": string,  // the Wikipedia article most likely to carry that picture
-    "search": string    // 2-4 plain words to search an image library for it, naming the thing to be seen
-  },`
+const WISH_SYSTEM = `You decide whether a beginner's study note would be clearer with one picture, and what to
+look for in an image library. You are given the subject, the note's title and its text.
 
-export function cleanWish(v: unknown): ImageWish | null {
+A picture helps when there is something to see: an object, a place, an animal, a person at work, a map,
+an artwork, a process. It also helps when an abstract idea has a standard diagram that textbooks draw to
+explain it: a payoff matrix for the Nash equilibrium, a supply and demand graph for market price, a bell
+curve for the normal distribution. It does not help for advice, soft skills or general definitions that
+nobody draws.
+
+Respond with ONLY a JSON object, no code fences:
+{
+  "image": null | {
+    "article": string,  // the Wikipedia article most likely to carry that picture as its main image
+    "search": string    // 2-4 plain words naming what is IN the picture, not the topic: "payoff matrix", not "Nash equilibrium"
+  }
+}`
+
+function cleanWish(v: unknown): ImageWish | null {
   const o = (v ?? {}) as { article?: unknown; search?: unknown }
   const s = (x: unknown) => (typeof x === 'string' ? x.replace(/[\n|#<>[\]{}]/g, ' ').trim().slice(0, 100) : '')
   const wish = { article: s(o.article), search: s(o.search) }
@@ -95,17 +103,8 @@ function fileOf(url: string): string | null {
   return m ? decodeURIComponent(m[1]).replace(/_/g, ' ') : null
 }
 
-/** Whether notes written for this account get pictures, and which are taken
- *  already in this collection. Undefined when the plan does not include them. */
-export async function imageOptions(userId: string, vaultId: string, space: string): Promise<ImageOptions | undefined> {
-  const [u] = await db
-    .select({ approved: users.accessApproved, role: users.role, planTier: users.planTier })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1)
-  if (!u) return undefined
-  const tier = tierOf({ accessApproved: u.approved || u.role === 'owner', planTier: u.planTier })
-  if (!limitsFor(tier).noteImages) return undefined
+/** Files already used in this collection, so two notes do not share one. */
+export async function imagesUsed(vaultId: string, space: string): Promise<string[]> {
   const rows = await db
     .select({ content: notes.content })
     .from(notes)
@@ -116,21 +115,62 @@ export async function imageOptions(userId: string, vaultId: string, space: strin
         like(notes.content, '%.wikimedia.org/wikipedia/commons/%'),
       ),
     )
-  const avoid = rows.flatMap((r) =>
+  return rows.flatMap((r) =>
     (r.content.match(/https:\/\/(?:upload|thumb)\.wikimedia\.org[^\s")]+/g) ?? []).map(fileOf).filter((f): f is string => !!f),
   )
-  return { avoid }
+}
+
+// ── in the note ───────────────────────────────────────────────────────────
+
+/** Already has a picture, or has been looked at and has none. */
+export function imageSettled(raw: string): boolean {
+  return /^---\r?\n(?:(?!---).*\r?\n)*?image_checked:/.test(raw) || /^!\[[^\n]*\]\(https:\/\/(?:upload|thumb)\.wikimedia\.org\//m.test(raw)
+}
+
+/** The prose paragraphs of AI Notes, which are what a picture can go under:
+ *  not the key points, headings, quotes or tables. */
+export function paragraphsOf(raw: string): string[] {
+  const m = raw.match(/^##[ \t]+AI Notes[ \t]*$/im)
+  if (!m || m.index == null) return []
+  const rest = raw.slice(m.index + m[0].length)
+  const next = rest.search(/^##\s+/m)
+  return (next === -1 ? rest : rest.slice(0, next))
+    .split(/\*\*Key points\*\*/i)[0]
+    .split(/\n[ \t]*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p && !/^(#|[-*+]\s|\d+[.)]\s|>|\||!\[|```|<!--)/.test(p))
+}
+
+/** What an earlier look at this note came to, to copy into somebody else's
+ *  copy of it. `index` is the paragraph the picture is under, counted from 0.
+ *  Null if it has never been looked at. */
+export function storedImage(raw: string): { markdown: string; index: number } | { none: 'none-fit' } | null {
+  if (!imageSettled(raw)) return null
+  const m = raw.match(/^!\[[^\n]*\]\(https:\/\/(?:upload|thumb)\.wikimedia\.org\/[^\n]*$/m)
+  if (!m || m.index == null) return { none: 'none-fit' }
+  return { markdown: m[0].trim(), index: Math.max(0, paragraphsOf(raw.slice(0, m.index)).length - 1) }
+}
+
+/** Write the result into the note. Null if the paragraph it belongs under is
+ *  no longer there as it was: somebody edited the note meanwhile. */
+export function writeImage(raw: string, result: ImageResult, day: string): string | null {
+  let out = raw
+  if ('markdown' in result) {
+    const at = out.indexOf(result.under)
+    if (at === -1) return null
+    const end = at + result.under.length
+    out = `${out.slice(0, end)}\n\n${result.markdown}${out.slice(end)}`
+  }
+  const how = 'markdown' in result ? 'found' : result.none
+  return out.replace(/^---(\r?\n)/, (_m, nl: string) => `---${nl}image_checked: ${day} ${how}${nl}`)
 }
 
 // ── candidates ────────────────────────────────────────────────────────────
 
-async function getJson<T>(url: string): Promise<T | null> {
-  try {
-    const res = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(FETCH_MS) })
-    return res.ok ? ((await res.json()) as T) : null
-  } catch {
-    return null
-  }
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(FETCH_MS) })
+  if (!res.ok) throw new Error(`Wikimedia answered ${res.status}`)
+  return (await res.json()) as T
 }
 
 interface FilePage {
@@ -210,7 +250,7 @@ async function files(query: string): Promise<Candidate[]> {
   const d = await getJson<{ query?: { pages?: Record<string, FilePage> } }>(
     `https://commons.wikimedia.org/w/api.php?action=query&format=json&${INFO}&${query}`,
   )
-  return Object.values(d?.query?.pages ?? {})
+  return Object.values(d.query?.pages ?? {})
     .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
     .map(toCandidate)
     .filter((c): c is Candidate => !!c)
@@ -222,7 +262,7 @@ async function leadImage(article: string): Promise<Candidate[]> {
   const d = await getJson<{ query?: { pages?: Record<string, { pageimage?: string }> } }>(
     `https://en.wikipedia.org/w/api.php?action=query&format=json&redirects=1&prop=pageimages&piprop=name&pilicense=free&titles=${encodeURIComponent(article)}`,
   )
-  const name = Object.values(d?.query?.pages ?? {})[0]?.pageimage
+  const name = Object.values(d.query?.pages ?? {})[0]?.pageimage
   return name ? files(`titles=${encodeURIComponent(`File:${name}`)}`) : []
 }
 
@@ -286,60 +326,71 @@ function toMarkdown(c: Candidate, caption: string, alt: string): string {
   return `![${field(alt || caption).replace(/[[\]]/g, '')}](${url} "${title}")`
 }
 
-/** Never throws, and null is an ordinary answer: the note is written with or
- *  without a picture. */
+const fenced = (raw: string) => raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')
+
 export async function findNoteImage(o: {
   apiKey: string
   title: string
   space: string
   paragraphs: string[]
-  wish: ImageWish
   avoid: string[]
   userId?: string
-}): Promise<NoteImage | null> {
-  try {
-    const found = (await Promise.all([leadImage(o.wish.article), searchCommons(o.wish.search)])).flat()
-    const seen = new Set(o.avoid)
-    const candidates: Candidate[] = []
-    for (const c of found) {
-      const key = c.file.replace(/_/g, ' ')
-      if (seen.has(key)) continue
-      seen.add(key)
-      candidates.push(c)
-    }
-    const shown = (await Promise.all(
-      candidates.slice(0, MAX_CANDIDATES).map(async (c) => ({ c, img: await thumbnail(c) })),
-    )).flatMap(({ c, img }) => (img ? [{ c, img }] : []))
-    if (shown.length === 0) return null
+}): Promise<ImageResult> {
+  const wish = cleanWish(
+    (
+      JSON.parse(
+        fenced(
+          await meteredGeminiCall(
+            o.apiKey,
+            WISH_SYSTEM,
+            `Subject: ${o.space}\nNote: ${o.title}\n\n${o.paragraphs.join('\n\n').slice(0, 3000)}`,
+            { userId: o.userId, source: 'note-image-wish', timeoutMs: WISH_MS },
+          ),
+        ),
+      ) as { image?: unknown }
+    ).image,
+  )
+  if (!wish) return { none: 'nothing-to-see' }
 
-    const raw = await meteredGeminiCall(
-      o.apiKey,
-      PICK_SYSTEM,
-      `Subject: ${o.space}
+  // Either place failing still leaves the other; both failing is not "none".
+  const asked = await Promise.allSettled([leadImage(wish.article), searchCommons(wish.search)])
+  const found = asked.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  const failed = asked.find((r) => r.status === 'rejected')
+  if (found.length === 0 && failed) throw failed.reason
+
+  const seen = new Set(o.avoid)
+  const candidates: Candidate[] = []
+  for (const c of found) {
+    const key = c.file.replace(/_/g, ' ')
+    if (seen.has(key)) continue
+    seen.add(key)
+    candidates.push(c)
+  }
+  if (candidates.length === 0) return { none: 'no-candidates' }
+  const shown = (await Promise.all(
+    candidates.slice(0, MAX_CANDIDATES).map(async (c) => ({ c, img: await thumbnail(c) })),
+  )).flatMap(({ c, img }) => (img ? [{ c, img }] : []))
+  if (shown.length === 0) throw new Error('No candidate picture could be fetched')
+
+  const raw = await meteredGeminiCall(
+    o.apiKey,
+    PICK_SYSTEM,
+    `Subject: ${o.space}
 Note: ${o.title}
 
 ${o.paragraphs.map((p, i) => `Paragraph ${i + 1}: ${p}`).join('\n\n')}
 
 Candidates, in the order the pictures are attached:
 ${shown.map(({ c }, i) => `${i + 1}. ${c.file}${c.description ? ` — ${c.description}` : ''}`).join('\n')}`,
-      { userId: o.userId, source: 'note-image', timeoutMs: PICK_MS, images: shown.map((s) => s.img) },
-    )
-    const a = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')) as {
-      pick?: unknown
-      caption?: unknown
-      alt?: unknown
-      after_paragraph?: unknown
-    }
-    const picked = typeof a.pick === 'number' ? shown[a.pick - 1]?.c : undefined
-    const caption = typeof a.caption === 'string' ? a.caption.trim().slice(0, 200) : ''
-    if (!picked || !caption) return null
-    const after = typeof a.after_paragraph === 'number' ? Math.round(a.after_paragraph) : 1
-    return {
-      markdown: toMarkdown(picked, caption, typeof a.alt === 'string' ? a.alt.slice(0, 120) : ''),
-      after: Math.min(Math.max(after, 1), o.paragraphs.length),
-    }
-  } catch (err) {
-    console.warn(`[note-image] "${o.title}" left without a picture:`, err instanceof Error ? err.message : err)
-    return null
+    { userId: o.userId, source: 'note-image', timeoutMs: PICK_MS, images: shown.map((s) => s.img) },
+  )
+  const a = JSON.parse(fenced(raw)) as { pick?: unknown; caption?: unknown; alt?: unknown; after_paragraph?: unknown }
+  const picked = typeof a.pick === 'number' ? shown[a.pick - 1]?.c : undefined
+  const caption = typeof a.caption === 'string' ? a.caption.trim().slice(0, 200) : ''
+  if (!picked || !caption) return { none: 'none-fit' }
+  const after = typeof a.after_paragraph === 'number' ? Math.round(a.after_paragraph) : 1
+  return {
+    markdown: toMarkdown(picked, caption, typeof a.alt === 'string' ? a.alt.slice(0, 120) : ''),
+    under: o.paragraphs[Math.min(Math.max(after, 1), o.paragraphs.length) - 1],
   }
 }

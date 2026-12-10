@@ -45,9 +45,12 @@ export interface PlanLimits {
   /** Highlight-to-new-note links, in any rolling 24 hours (notes/highlight.ts).
    *  Each one is a model call to name the topic and a drafted note. */
   highlightsPerDay: number
-  /** Notes written for this account may carry a picture (notes/image.ts):
-   *  one more model call each, to look at the candidates. */
-  noteImages: boolean
+  /** Picture searches for notes this account opens (notes/picture.ts): the
+   *  first `imagesToStart` whenever they like, then `imagesPerDay` in any
+   *  rolling 24 hours. Two model calls each. A note somebody has already had
+   *  looked at costs nothing and is never counted. */
+  imagesToStart: number
+  imagesPerDay: number
 }
 
 const PLANS: Record<string, PlanLimits> = {
@@ -73,7 +76,8 @@ const PLANS: Record<string, PlanLimits> = {
     sourcesPerDay: 0,
     recheckSources: false,
     highlightsPerDay: 1,
-    noteImages: false,
+    imagesToStart: 5,
+    imagesPerDay: 1,
   },
   free: {
     activeCollections: 5,
@@ -93,7 +97,8 @@ const PLANS: Record<string, PlanLimits> = {
     sourcesPerDay: 0,
     recheckSources: false,
     highlightsPerDay: 1,
-    noteImages: false,
+    imagesToStart: 5,
+    imagesPerDay: 1,
   },
   pro: {
     activeCollections: UNLIMITED,
@@ -109,7 +114,8 @@ const PLANS: Record<string, PlanLimits> = {
     sourcesPerDay: 30,
     recheckSources: false,
     highlightsPerDay: 10,
-    noteImages: true,
+    imagesToStart: 0,
+    imagesPerDay: 40,
   },
   // Everything Pro has, and the features that cost real money per use —
   // checking sources again now, search grounding when it goes live. Granted
@@ -125,7 +131,8 @@ const PLANS: Record<string, PlanLimits> = {
     sourcesPerDay: 100,
     recheckSources: true,
     highlightsPerDay: 20,
-    noteImages: true,
+    imagesToStart: 0,
+    imagesPerDay: 100,
   },
 }
 
@@ -154,6 +161,9 @@ export const NEW_ACCOUNTS_DAILY_MODEL_CALLS = 300
  *  Sized against the free tier: Flash-Lite's ~1,000 requests a day across the
  *  two models, of which new accounts already share 300. */
 export const ANON_LIMITS = {
+  /** Picture searches, counted as for a free account (PlanLimits). */
+  imagesToStart: 5,
+  imagesPerDay: 1,
   /** Model calls every signed-out visitor together may spend in one of the
    *  provider's quota days: about twenty new topics. */
   dailyModelCalls: 120,
@@ -204,3 +214,9 @@ export type PlanTier = (typeof PLAN_TIERS)[number]
 export function isPlanTier(v: unknown): v is PlanTier {
   return typeof v === 'string' && (PLAN_TIERS as readonly string[]).includes(v)
 }
+
+/** Picture searches free accounts and visitors may cause together in one of
+ *  the provider's quota days, two model calls each. The allowance per reader
+ *  does not bound how many readers (or crawlers) there are; this does, and
+ *  ANON_LIMITS.keyCeiling stops them sooner on a busy day. */
+export const FREE_IMAGES_PER_DAY = 100

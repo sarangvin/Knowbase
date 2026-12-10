@@ -14,7 +14,7 @@ function topicOf(v: unknown): string | null {
 }
 
 /** The visitor's address as Vercel reports it. */
-function ipOf(req: { headers: Record<string, string | string[] | undefined>; ip?: string }): string {
+export function ipOf(req: { headers: Record<string, string | string[] | undefined>; ip?: string }): string {
   const fwd = req.headers['x-forwarded-for']
   return (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim() || req.ip || 'unknown'
 }

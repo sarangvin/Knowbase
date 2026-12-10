@@ -11,6 +11,7 @@ import { useVault } from '../../vault/vaultStore'
 import { splitFrontmatter } from '../../vault/parse'
 import { extractSection } from '../../vault/sections'
 import { MarkdownView } from '../reader/MarkdownView'
+import { DWELL_MS, holdPlace, unpictured } from '../reader/useNotePicture'
 import { setPendingTopic } from './pendingTopic'
 import { clearReadLink, markPreviewed, previewedTitles } from '../../deepLink'
 import { pixel } from '../../pixel'
@@ -117,6 +118,38 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
       window.clearTimeout(timer)
     }
   }, [space, at])
+
+  // A note nobody has had a picture looked for on yet: ask, once it has been
+  // open a moment (backend/src/notes/picture.ts). The library keeps it.
+  const asked = useRef(new Set<string>())
+  useEffect(() => {
+    const { title, content } = preview ?? {}
+    if (!title || !content || asked.current.has(title) || !unpictured(content, splitFrontmatter(content).frontmatter)) return
+    const timer = window.setTimeout(async () => {
+      asked.current.add(title)
+      try {
+        const res = await fetch('/api/vaults/library/image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ space, title }),
+        })
+        const found = ((await res.json()) as { content?: string | null }).content
+        if (!found) return
+        const el = scroller.current
+        const restore = el && holdPlace(el)
+        // Only the note it was asked for, if it is still the one open; kept
+        // for coming back to either way.
+        setPreview((p) => (p?.title === title ? { ...p, content: found } : p))
+        cache.current.forEach((req, n) =>
+          cache.current.set(n, req.then((p) => (p.title === title ? { ...p, content: found } : p))),
+        )
+        if (restore) requestAnimationFrame(restore)
+      } catch {
+        // The note is whole without it.
+      }
+    }, DWELL_MS)
+    return () => window.clearTimeout(timer)
+  }, [preview, space])
 
   // Nothing to show (renamed collection, typo in a link): the normal landing.
   useEffect(() => {
@@ -329,12 +362,12 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
               <Check width={22} height={22} strokeWidth={3} />
             </div>
             <h2 id="save-overlay-title" className="save-title">
-              {overlay === 'save' ? 'Save your progress' : `You've read all of ${preview.space}`}
+              {overlay === 'save' ? 'Save your progress' : `Want to read more on ${preview.space}?`}
             </h2>
             <p className="save-text">
               {overlay === 'save'
                 ? `You've finished ${read.current.length === 1 ? 'your first topic' : `${read.current.length} topics`}. Sign in with Google to keep your place, start a daily streak and get flashcards on what you read.`
-                : 'Sign in with Google to keep it, and Rabbithole will write the next topics for you, built on what you have read.'}
+                : 'Sign up with Google, free, and Rabbithole will write your next topics, built on what you have read so far.'}
             </p>
             <button
               className="ob-btn primary save-signin"
@@ -344,7 +377,7 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
               }}
               autoFocus
             >
-              <ArrowRight /> Sign in with Google
+              <ArrowRight /> {overlay === 'end' ? 'Sign up with Google' : 'Sign in with Google'}
             </button>
             {overlay === 'save' ? (
               <button className="ob-linklike" onClick={() => {

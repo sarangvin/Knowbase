@@ -51,7 +51,9 @@ export function findPhrase(raw: string, phrase: string): { start: number; end: n
   const words = phrase.split(/\s+/).filter(Boolean).map((w) => escapeRe(w.replace(/[*_`]/g, '')))
   if (!words.length) return null
   const re = new RegExp(words.join('[\\s*_`]+'), 'i')
-  const section = raw.slice(range.start, range.end)
+  // A picture's line is blanked, same length: its caption often repeats the
+  // note's words, and a link written in there breaks the picture.
+  const section = raw.slice(range.start, range.end).replace(/^!\[[^\n]*$/gm, (l) => '\n'.repeat(l.length))
   const m = re.exec(section)
   if (!m) return null
   const start = range.start + m.index

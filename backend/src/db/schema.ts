@@ -595,3 +595,28 @@ export const anonTries = pgTable(
   },
   (t) => [index('anon_tries_created_idx').on(t.createdAt), index('anon_tries_visitor_idx').on(t.visitor, t.createdAt), index('anon_tries_topic_idx').on(t.topicKey)],
 )
+
+/**
+ * One row per picture search (notes/picture.ts), for the limits only: the
+ * picture itself is stored in the note. Exactly one of `userId` and `visitor`
+ * is set; `visitor` is the same keyed hash as in anonTries.
+ */
+export const imageSearches = pgTable(
+  'image_searches',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    visitor: text('visitor'),
+    path: text('path').notNull(),
+    /** Counts against FREE_IMAGES_PER_DAY. */
+    free: boolean('free').notNull(),
+    /** 'running', 'found', why there is none, or 'failed'. */
+    outcome: text('outcome').notNull().default('running'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('image_searches_user_idx').on(t.userId, t.createdAt),
+    index('image_searches_visitor_idx').on(t.visitor, t.createdAt),
+    index('image_searches_created_idx').on(t.createdAt),
+  ],
+)
