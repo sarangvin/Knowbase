@@ -18,12 +18,13 @@ view. See `../../.claude/plans` (or ask) for the plan this was built against.
      its catalog). `GEMINI_MODEL` is optional, defaults to `gemma-3-27b-it`.
    - `ANTHROPIC_API_KEY` — your own Anthropic key, powers the paid Pro tier's model.
    - `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` — from dashboard.razorpay.com → Settings → API Keys.
-   - `RAZORPAY_PLAN_ID` — create a monthly Plan once under Subscriptions → Plans for the Pro tier's price.
-   - `RAZORPAY_WEBHOOK_SECRET` — set when you add the webhook URL
-     (`https://<your-api-domain>/api/billing/webhook`) under Settings → Webhooks;
-     enable `subscription.activated`, `subscription.charged`, `subscription.cancelled`,
-     `subscription.completed`, `subscription.expired`. Google Pay shows up automatically
-     in Razorpay's Checkout for supported devices/browsers — nothing extra to configure.
+   - `RAZORPAY_PLAN_{PRO,MAX}_{MONTHLY,YEARLY}` — printed by `npm run billing:plans`, which
+     creates the four plans in `src/billing/catalog.ts` using the keys above. Test and live
+     mode each need their own run.
+   - `RAZORPAY_WEBHOOK_SECRET` — a secret you make up and enter when adding the webhook URL
+     (`https://<your-domain>/api/billing/webhook`) under Settings → Webhooks; enable every
+     `subscription.*` event.
+   - The plan picker only appears in a frontend built with `VITE_PAYMENTS_ENABLED=1`.
 2. `npm install`
 3. `npm run db:generate` — generates SQL migrations from `src/db/schema.ts` into `drizzle/`.
 4. `npm run db:migrate` — applies them to `DATABASE_URL`.
@@ -46,10 +47,10 @@ view. See `../../.claude/plans` (or ask) for the plan this was built against.
   uncaught one crashes the entire Node process (verified against this
   codebase, not theoretical). The global error middleware at the end of
   `app.ts` is the backstop, but the wrapper is what gets errors there.
-- `subscriptions` is written only by `billingWebhookHandler` in
-  `routes/billing.ts` — `/subscribe` and `/cancel` only ask Razorpay to
-  start/stop a subscription, they never set `status`/`plan_tier` themselves.
-  Plan changes are always asynchronous from the client's point of view.
+- Plan state is written only by `syncSubscription` in `billing/subscriptions.ts`,
+  always from what Razorpay says when asked. Webhook events and the browser
+  returning from checkout are only reasons to ask, so late, repeated or
+  out-of-order events are harmless.
 - `usage_events` is append-only and best-effort — `usage/logEvent.ts` swallows
   its own errors so a logging failure never breaks the request it's
   describing. The admin app (`../admin.html`, requireOwner-gated, its own

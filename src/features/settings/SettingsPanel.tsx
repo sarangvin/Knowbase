@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useVault } from '../../vault/vaultStore'
-import { getSubscriptionStatus, startSubscribe, cancelSubscription, openCheckout, type SubscriptionStatus } from './billing'
-import { PAYMENTS_ENABLED, atLeastPro, planLabel } from './plans'
+import { atLeastPro } from './plans'
+import { PlanSection } from './PlanSection'
 import { User, LogOut, Cloud, Pencil, Trash, Archive } from '../../ui/icons'
 import { fetchArchivedCollections, setCollectionArchived, deleteCollection } from '../automated-graph/collectionsApi'
 import { TEXT_SIZES, readTextSize, setTextSize, type TextSizeId } from './textSize'
@@ -33,10 +33,6 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
     setTextSize(id)
     setTextSizeState(id)
   }
-  const [sub, setSub] = useState<SubscriptionStatus | null>(null)
-  const [subBusy, setSubBusy] = useState(false)
-  const [subError, setSubError] = useState<string | null>(null)
-  const [activating, setActivating] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
@@ -49,7 +45,6 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
   // busy rather than the whole list.
   const [archiveBusy, setArchiveBusy] = useState<string | null>(null)
   const [archiveError, setArchiveError] = useState<string | null>(null)
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [notify, setNotify] = useState<NotificationStatus | null>(null)
   const [notifyBusy, setNotifyBusy] = useState(false)
   const [notifyMsg, setNotifyMsg] = useState<string | null>(null)
@@ -94,16 +89,6 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
     }
   }
 
-  const refresh = () => {
-    if (!user) return
-    getSubscriptionStatus()
-      .then(setSub)
-      .catch((e) => setSubError(e instanceof Error ? e.message : String(e)))
-  }
-
-  useEffect(refresh, [user])
-  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current) }, [])
-
   useEffect(() => {
     if (!user) return
     let cancelled = false
@@ -146,58 +131,6 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
     void actOnArchived(space, () => deleteCollection(space))
   }
 
-
-  const upgrade = async () => {
-    if (subBusy) return
-    setSubBusy(true)
-    setSubError(null)
-    try {
-      const { subscriptionId, keyId } = await startSubscribe()
-      await openCheckout({
-        subscriptionId,
-        keyId,
-        onSuccess: () => {
-          // Payment succeeded, but plan_tier flips only once the Razorpay
-          // webhook lands — poll briefly rather than claiming Pro is active yet.
-          setActivating(true)
-          let tries = 0
-          pollRef.current = setInterval(() => {
-            tries++
-            getSubscriptionStatus().then((s) => {
-              setSub(s)
-              if (s.planTier === 'pro' || tries >= 10) {
-                setActivating(false)
-                if (pollRef.current) clearInterval(pollRef.current)
-              }
-            })
-          }, 2000)
-        },
-      })
-    } catch (e) {
-      setSubError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setSubBusy(false)
-    }
-  }
-
-  const cancel = async () => {
-    if (subBusy) return
-    setSubBusy(true)
-    setSubError(null)
-    try {
-      await cancelSubscription()
-      refresh()
-    } catch (e) {
-      setSubError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setSubBusy(false)
-    }
-  }
-
-  // Pro comes from the user row as well as the subscription: the admin panel
-  // grants it (and Max) by setting users.plan_tier, with no subscription
-  // behind it.
-  const isPro = atLeastPro(user?.planTier) || sub?.planTier === 'pro'
 
   const doReset = async () => {
     if (resetting) return
@@ -323,35 +256,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
           )}
         </div>
 
-        {/* While payments are off, the plan is only worth showing to an
-            account that has been given Pro — a "Free plan" line with nothing
-            to do about it is noise. */}
-        {user && (PAYMENTS_ENABLED || isPro || activating) && (
-          <div className="settings-section">
-            <div className="settings-label">Plan</div>
-            {activating ? (
-              <p className="settings-dim">Payment received — activating your Pro plan…</p>
-            ) : isPro ? (
-              <div className="settings-key-row">
-                <span className="settings-key-label">
-                  {planLabel(atLeastPro(user.planTier) ? user.planTier : 'pro')}
-                  {sub?.planTier === 'pro' && sub.status !== 'none' ? ` — ${sub.status}` : ''}
-                </span>
-                {PAYMENTS_ENABLED && sub?.planTier === 'pro' && (
-                  <button className="ask-btn" disabled={subBusy} onClick={() => void cancel()}>Cancel subscription</button>
-                )}
-              </div>
-            ) : (
-              <div className="settings-key-row">
-                <span className="settings-key-label">Free plan</span>
-                <button className="ask-btn primary" disabled={subBusy} onClick={() => void upgrade()}>
-                  Upgrade to Pro
-                </button>
-              </div>
-            )}
-            {subError && <div className="ask-error">{subError}</div>}
-          </div>
-        )}
+        {user && <PlanSection user={user} />}
 
         {user && (
           <div className="settings-section">
@@ -462,6 +367,8 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
 
         <p className="settings-dim">
           <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
+          {' · '}
+          <a href="/terms" target="_blank" rel="noopener">Terms</a>
         </p>
 
         {onClose && (

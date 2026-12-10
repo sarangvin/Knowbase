@@ -7,8 +7,8 @@
 // codebase keeps paying for. They are all here now, and each call site asks
 // this file.
 //
-// `users.plan_tier` is the input. It is normally written by the Razorpay
-// webhook, and the owner can set it by hand from the admin panel — see the
+// `users.plan_tier` is the input. It is normally written from what Razorpay
+// reports (billing/subscriptions.ts), and the owner can set it by hand from the admin panel — see the
 // note on `POST /api/admin/users/:id/plan`.
 
 /** A limit that is not a limit. Only ever compared against, never counted
@@ -108,8 +108,9 @@ const PLANS: Record<string, PlanLimits> = {
     flashcardSetsPerDay: UNLIMITED,
     customQuestionsPerDay: UNLIMITED,
     newNotesPerDay: UNLIMITED,
-    // Pro chat goes through its own route on its own key.
-    askAiPerDay: UNLIMITED,
+    // A number, because the Pro chat route is billed per message on the
+    // owner's Anthropic key: without one, a ₹100 month could cost thousands.
+    askAiPerDay: 10,
     // A number: each run is a model call and a dozen page fetches.
     sourcesPerDay: 30,
     recheckSources: false,
@@ -118,8 +119,7 @@ const PLANS: Record<string, PlanLimits> = {
     imagesPerDay: 40,
   },
   // Everything Pro has, and the features that cost real money per use —
-  // checking sources again now, search grounding when it goes live. Granted
-  // by hand from the admin panel; there is nothing to buy yet.
+  // checking sources again now, search grounding when it goes live.
   max: {
     activeCollections: UNLIMITED,
     newCollectionsPerDay: UNLIMITED,
@@ -127,7 +127,7 @@ const PLANS: Record<string, PlanLimits> = {
     flashcardSetsPerDay: UNLIMITED,
     customQuestionsPerDay: UNLIMITED,
     newNotesPerDay: UNLIMITED,
-    askAiPerDay: UNLIMITED,
+    askAiPerDay: 40,
     sourcesPerDay: 100,
     recheckSources: true,
     highlightsPerDay: 20,

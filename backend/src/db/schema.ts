@@ -39,7 +39,7 @@ export const users = pgTable('users', {
   displayName: text('display_name'),
   avatarUrl: text('avatar_url'),
   role: text('role').notNull().default('user'), // 'user' | 'owner'
-  planTier: text('plan_tier').notNull().default('free'), // 'free' | 'pro' | 'max'; pro synced from subscriptions, max granted in admin
+  planTier: text('plan_tier').notNull().default('free'), // 'free' | 'pro' | 'max'; synced from subscriptions, or granted in admin
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   // Regular freezes held when the streak replay starts (usage/streak.ts).
@@ -155,22 +155,31 @@ export const apiKeys = pgTable(
   (t) => [uniqueIndex('api_keys_user_provider_unique').on(t.userId, t.provider)],
 )
 
-// Billing. This table is the source of truth for plan state, written only by
-// the Razorpay webhook handler (never by the subscribe/cancel routes
-// themselves, which only ask Razorpay to start/stop a subscription — the
-// webhook is what confirms it actually happened). users.planTier is a
-// read-optimized cache kept in sync in the same transaction as this row.
-export const subscriptions = pgTable('subscriptions', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  userId: uuid('user_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
-  razorpayCustomerId: text('razorpay_customer_id').notNull(),
-  razorpaySubscriptionId: text('razorpay_subscription_id'),
-  status: text('status').notNull().default('created'), // mirrors Razorpay: created|active|halted|cancelled|completed
-  planTier: text('plan_tier').notNull().default('free'), // 'free' | 'pro'
-  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+// Billing. One row per Razorpay subscription, written only from what Razorpay
+// reports (billing/subscriptions.ts). users.planTier is the answer worked out
+// from these rows, kept in step in the same transaction.
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    /** Null until Razorpay has one, which is after the first payment. */
+    razorpayCustomerId: text('razorpay_customer_id'),
+    razorpaySubscriptionId: text('razorpay_subscription_id'),
+    status: text('status').notNull().default('created'), // Razorpay's: created|authenticated|active|pending|halted|cancelled|completed|expired
+    planTier: text('plan_tier').notNull().default('free'), // what was bought, 'pro' | 'max', whatever the status
+    interval: text('interval').notNull().default('monthly'), // 'monthly' | 'yearly'
+    currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+    /** It stops at currentPeriodEnd: they cancelled, or it has run its full length. */
+    cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('subscriptions_razorpay_unique').on(t.razorpaySubscriptionId),
+    index('subscriptions_user_idx').on(t.userId),
+  ],
+)
 
 // Append-only usage log — every login, vault sync, note write, and LLM call
 // across every tier writes one row here, feeding the admin view. bigserial

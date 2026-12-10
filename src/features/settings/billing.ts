@@ -1,55 +1,72 @@
-// Client for /api/billing/* — subscribe/cancel only ever ask the backend to
-// talk to Razorpay; the resulting plan state change lands asynchronously via
-// the Razorpay webhook, not synchronously in these responses.
+// Client for /api/billing/*. The server decides what a payment bought by
+// asking Razorpay (backend/src/billing/subscriptions.ts); nothing here grants
+// a plan.
+import type { Interval, PaidTier } from './plans'
+
 export interface SubscriptionStatus {
+  /** Razorpay's word for it, or 'none'. */
   status: string
-  planTier: 'free' | 'pro' | 'max'
+  planTier: 'free' | PaidTier
+  interval: Interval | null
   currentPeriodEnd: string | null
+  /** Stops at currentPeriodEnd: cancelled, or at its full length. */
+  cancelAtPeriodEnd: boolean
+}
+
+async function post<T>(path: string, body: unknown, failed: string): Promise<T> {
+  const res = await fetch(`/api/billing/${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error ?? `${failed} (${res.status})`)
+  return data
 }
 
 export async function getSubscriptionStatus(): Promise<SubscriptionStatus> {
   const res = await fetch('/api/billing/subscription', { credentials: 'include' })
-  if (!res.ok) throw new Error(`Could not load subscription status: ${res.status}`)
+  if (!res.ok) throw new Error(`Could not load your plan (${res.status})`)
   return res.json()
 }
 
-export async function startSubscribe(): Promise<{ subscriptionId: string; keyId: string }> {
-  const res = await fetch('/api/billing/subscribe', { method: 'POST', credentials: 'include' })
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}))
-    throw new Error(data.error ?? `Could not start checkout: ${res.status}`)
-  }
-  return res.json()
-}
-
-export async function cancelSubscription(): Promise<void> {
-  const res = await fetch('/api/billing/cancel', { method: 'POST', credentials: 'include' })
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}))
-    throw new Error(data.error ?? `Could not cancel: ${res.status}`)
-  }
+export function cancelSubscription(): Promise<{ ok: true }> {
+  return post('cancel', {}, 'Could not cancel')
 }
 
 const CHECKOUT_SRC = 'https://checkout.razorpay.com/v1/checkout.js'
 
+let checkoutScript: Promise<void> | null = null
 function loadCheckoutScript(): Promise<void> {
-  if (document.querySelector(`script[src="${CHECKOUT_SRC}"]`)) return Promise.resolve()
-  return new Promise((resolve, reject) => {
+  checkoutScript ??= new Promise((resolve, reject) => {
     const script = document.createElement('script')
     script.src = CHECKOUT_SRC
     script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Could not load Razorpay Checkout'))
+    script.onerror = () => {
+      // Forget the failure, so pressing the button again tries again.
+      checkoutScript = null
+      script.remove()
+      reject(new Error('Could not load Razorpay. Check your connection, or an ad blocker.'))
+    }
     document.head.appendChild(script)
   })
+  return checkoutScript
 }
 
+interface CheckoutResult {
+  razorpay_payment_id: string
+  razorpay_subscription_id: string
+  razorpay_signature: string
+}
 interface RazorpayCheckoutOptions {
   key: string
   subscription_id: string
   name: string
   description: string
+  prefill?: { name?: string; email?: string }
   theme?: { color?: string }
-  handler: () => void
+  handler: (result: CheckoutResult) => void
   modal?: { ondismiss?: () => void }
 }
 declare global {
@@ -58,23 +75,39 @@ declare global {
   }
 }
 
-/** Opens Razorpay's hosted Checkout modal (Google Pay appears automatically
- * as a payment method there for supported devices — no separate integration). */
-export async function openCheckout(opts: {
-  subscriptionId: string
-  keyId: string
-  onSuccess: () => void
-  onDismiss?: () => void
-}): Promise<void> {
-  await loadCheckoutScript()
-  const rzp = new window.Razorpay({
-    key: opts.keyId,
-    subscription_id: opts.subscriptionId,
-    name: 'KnowBase Pro',
-    description: 'Monthly subscription — better AI model',
-    theme: { color: '#f28136' },
-    handler: opts.onSuccess,
-    modal: { ondismiss: opts.onDismiss },
+/** Buy a plan. Opens Razorpay's checkout and resolves to what was paid, or
+ *  null when they closed it without paying. */
+export async function checkout(
+  tier: PaidTier,
+  interval: Interval,
+  who: { name: string | null; email: string },
+  description: string,
+): Promise<CheckoutResult | null> {
+  const [{ subscriptionId, keyId }] = await Promise.all([
+    post<{ subscriptionId: string; keyId: string }>('subscribe', { tier, interval }, 'Could not start checkout'),
+    loadCheckoutScript(),
+  ])
+  return new Promise((resolve) => {
+    new window.Razorpay({
+      key: keyId,
+      subscription_id: subscriptionId,
+      name: 'Rabbithole',
+      description,
+      prefill: { name: who.name ?? undefined, email: who.email },
+      theme: { color: '#f47c45' },
+      handler: resolve,
+      modal: { ondismiss: () => resolve(null) },
+    }).open()
   })
-  rzp.open()
+}
+
+/** Have the server check a payment. False while Razorpay is still settling
+ *  it, which UPI can take a minute over. */
+export async function verifyPayment(r: CheckoutResult): Promise<boolean> {
+  const { active } = await post<{ active: boolean }>(
+    'verify',
+    { paymentId: r.razorpay_payment_id, subscriptionId: r.razorpay_subscription_id, signature: r.razorpay_signature },
+    'Could not confirm the payment',
+  )
+  return active
 }

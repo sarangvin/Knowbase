@@ -27,7 +27,7 @@ async function askAiLimit(req: Request, res: Response, next: NextFunction): Prom
     const limit = limitsFor(tier).askAiPerDay
     if (!isUnlimited(limit) && (await askAiLast24h(req.user!.id)) >= limit) {
       res.status(429).json({
-        error: `That's ${limit} Ask AI messages in the last day, the most ${tier === 'new' ? 'for new accounts' : 'on the free plan'}. Try again tomorrow, or add your own API key in Settings.`,
+        error: `That's ${limit} Ask AI messages in the last day, the most ${tier === 'new' ? 'for new accounts' : tier === 'pro' ? 'on Pro' : tier === 'max' ? 'on Max' : 'on the free plan'}. Try again tomorrow.`,
       })
       return
     }
@@ -86,7 +86,7 @@ llmRouter.post('/free/chat', askAiLimit, asyncHandler(async (req, res) => {
 
 // Pro tier — the owner's own ANTHROPIC_API_KEY, a better model than the free
 // tier, gated on users.plan_tier (kept in sync by the billing webhook).
-llmRouter.post('/pro/chat', requirePlan('pro'), asyncHandler(async (req, res) => {
+llmRouter.post('/pro/chat', requirePlan('pro'), askAiLimit, asyncHandler(async (req, res) => {
   const parsed = parseChatBody(req)
   if ('error' in parsed) {
     res.status(400).json(parsed)
@@ -109,5 +109,7 @@ llmRouter.post('/pro/chat', requirePlan('pro'), asyncHandler(async (req, res) =>
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
     latencyMs: Date.now() - start,
+    // What askAiLimit counts.
+    metadata: { source: 'ask-ai' },
   })
 }))

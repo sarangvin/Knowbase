@@ -11,7 +11,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:seed-global": "tsx --env-file=.env src/db/seedGlobalVault.ts",
-    "db:migrate:ci": "tsx src/db/migrate.ts"
+    "db:migrate:ci": "tsx src/db/migrate.ts",
+    "billing:plans": "tsx --env-file=.env src/billing/createPlans.ts"
   },
   "dependencies": {
     "@vercel/functions": "^3.9.8",

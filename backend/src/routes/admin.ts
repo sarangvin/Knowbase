@@ -656,11 +656,11 @@ adminRouter.post('/queue/retry', asyncHandler(async (_req, res) => {
 
 /** Set a user's plan by hand.
  *
- *  `users.plan_tier` is normally written by the Razorpay webhook from the
- *  `subscriptions` row. This writes it directly, which is the right tool for
- *  an owner account and a comped one, and the wrong tool for a real paying
- *  customer: the webhook is still the source of truth and will overwrite
- *  this on the next subscription event. The subscriptions row is left alone
+ *  `users.plan_tier` is normally worked out from the account's subscriptions
+ *  (billing/subscriptions.ts). This writes it directly, which is the right
+ *  tool for an owner account and a comped one, and the wrong tool for a real
+ *  paying customer: their next subscription event overwrites this. The
+ *  subscriptions rows are left alone
  *  deliberately — inventing a fake one to make the override stick would put
  *  a lie in the table billing reads. */
 adminRouter.post('/users/:id/plan', asyncHandler(async (req, res) => {
@@ -755,6 +755,7 @@ adminRouter.get('/users/:id', asyncHandler(async (req, res) => {
     .select({ status: subscriptions.status, planTier: subscriptions.planTier, currentPeriodEnd: subscriptions.currentPeriodEnd })
     .from(subscriptions)
     .where(eq(subscriptions.userId, req.params.id))
+    .orderBy(desc(subscriptions.createdAt))
     .limit(1)
   // Named as the admin client reads them (UsageEventRow, snake_case like the
   // other admin endpoints' raw SQL). A bare select() returns drizzle's
