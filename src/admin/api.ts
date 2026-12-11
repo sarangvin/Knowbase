@@ -181,8 +181,11 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json()
 }
 
-export function fetchUsers(page: number, pageSize = 20): Promise<AdminUsersResponse> {
-  return api(`/api/admin/users?page=${page}&pageSize=${pageSize}`)
+export type UserSortKey = 'email' | 'plan' | 'notes' | 'completed' | 'storage' | 'llm_calls' | 'joined' | 'last_login'
+export interface UserSort { key: UserSortKey; dir: 'asc' | 'desc' }
+
+export function fetchUsers(page: number, sort: UserSort, pageSize = 20): Promise<AdminUsersResponse> {
+  return api(`/api/admin/users?page=${page}&pageSize=${pageSize}&sort=${sort.key}&dir=${sort.dir}`)
 }
 
 export function fetchSignins(page: number, pageSize = 20): Promise<AdminSigninsResponse> {

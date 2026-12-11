@@ -22,10 +22,27 @@ adminRouter.use(requireOwner)
 
 const MAX_PAGE_SIZE = 100
 
+// Sortable columns of the users list. Sorting happens here rather than in the
+// browser because the list is paged: the browser only ever holds one page.
+// The request picks a key from this map, so nothing it sends reaches the SQL.
+const USER_SORTS = new Map([
+  ['email', sql`lower(u.email)`],
+  // By tier, not alphabetically.
+  ['plan', sql`CASE u.plan_tier WHEN 'free' THEN 0 WHEN 'pro' THEN 1 WHEN 'max' THEN 2 END`],
+  ['notes', sql`COALESCE(nc.note_count, 0)`],
+  ['completed', sql`COALESCE(nc.reviewed_count, 0)`],
+  ['storage', sql`COALESCE(nc.storage_bytes, 0)`],
+  ['llm_calls', sql`COALESCE(lc.llm_calls, 0)`],
+  ['joined', sql`u.created_at`],
+  ['last_login', sql`u.last_login_at`],
+])
+
 adminRouter.get('/users', asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1)
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(req.query.pageSize) || 20))
   const offset = (page - 1) * pageSize
+  const sortBy = USER_SORTS.get(String(req.query.sort)) ?? sql`u.created_at`
+  const direction = req.query.dir === 'asc' ? sql`ASC` : sql`DESC`
 
   const result = await db.execute(sql`
     SELECT
@@ -60,7 +77,9 @@ adminRouter.get('/users', asyncHandler(async (req, res) => {
       WHERE event_type = 'llm_call' AND created_at >= date_trunc('month', now())
       GROUP BY user_id
     ) lc ON lc.user_id = u.id
-    ORDER BY u.created_at DESC
+    -- Most users tie on most columns, so the id makes the order total:
+    -- without it a user could show on two pages, or on none.
+    ORDER BY ${sortBy} ${direction} NULLS LAST, u.created_at DESC, u.id
     LIMIT ${pageSize} OFFSET ${offset}
   `)
 

@@ -41,6 +41,19 @@
   border-bottom: 1px solid var(--border-strong);
 }
 .admin-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.admin-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.admin-sort:hover, .admin-sort.is-active { color: var(--text-normal); }
+/* Always takes its space, so columns don't shift when the sort moves. */
+.admin-sort-arrow { margin-left: 4px; font-size: 9px; visibility: hidden; }
+.admin-sort.is-active .admin-sort-arrow { visibility: visible; color: var(--accent); }
 .admin-row { cursor: pointer; }
 .admin-row:hover { background: var(--bg-hover); }
 .admin-table-compact th, .admin-table-compact td { padding: 5px 8px; font-size: 12px; }

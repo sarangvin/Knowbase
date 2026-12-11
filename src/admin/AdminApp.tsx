@@ -12,6 +12,8 @@ import {
   fetchUserDetail,
   fetchCurrentUser,
   type AdminUserRow,
+  type UserSort,
+  type UserSortKey,
   type AdminSigninRow,
   type AdminSpaceRow,
   type AdminUsageResponse,
@@ -32,6 +34,17 @@ import {
 import './admin.css'
 
 type Tab = 'users' | 'signins' | 'spaces' | 'usage' | 'queue' | 'completions' | 'instances' | 'funnel' | 'retention' | 'visitors'
+
+const USER_COLUMNS: { key: UserSortKey; label: string }[] = [
+  { key: 'email', label: 'Email' },
+  { key: 'plan', label: 'Plan' },
+  { key: 'notes', label: 'Notes' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'storage', label: 'Storage' },
+  { key: 'llm_calls', label: 'LLM calls (month)' },
+  { key: 'joined', label: 'Joined' },
+  { key: 'last_login', label: 'Last login' },
+]
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`
@@ -787,7 +800,8 @@ function FunnelPanel({ data, loading }: { data: AdminPixelsResponse | null; load
     <>
       <p className="admin-dim">
         Anonymous counters — a name and a count per hour, nothing about who. Last 24 hours,
-        with the 24 before them alongside.
+        with the 24 before them alongside. Visits from a browser you have signed in on, and from
+        Claude or another automated browser, are left out.
       </p>
       <p>
         Google round trip: <strong>{clicks}</strong> sent to Google, <strong>{returned}</strong> came
@@ -889,6 +903,7 @@ export function AdminApp() {
   const [pixels, setPixels] = useState<AdminPixelsResponse | null>(null)
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState<AdminUserRow[]>([])
+  const [userSort, setUserSort] = useState<UserSort>({ key: 'joined', dir: 'desc' })
   const [signins, setSignins] = useState<AdminSigninRow[]>([])
   const [counts, setCounts] = useState({ verified: 0, unverified: 0, unknown: 0, approved: 0, pending: 0 })
   // Ids with an approve/revoke request in flight — disables just that row's
@@ -925,13 +940,16 @@ export function AdminApp() {
 
   useEffect(() => {
     if (authState !== 'ok') return
+    // Quick clicks on the headers can answer out of order; only the latest counts.
+    let current = true
     setLoading(true)
     setError(null)
     const request =
       tab === 'retention' || tab === 'visitors'
         ? Promise.resolve() // these panels load their own data
         : tab === 'users'
-        ? fetchUsers(page).then((data) => {
+        ? fetchUsers(page, userSort).then((data) => {
+            if (!current) return
             setRows(data.users)
             setTotal(data.total)
           })
@@ -979,9 +997,10 @@ export function AdminApp() {
             })
           })
     request
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false))
-  }, [authState, page, tab])
+      .catch((e) => { if (current) setError(e instanceof Error ? e.message : String(e)) })
+      .finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
+  }, [authState, page, tab, userSort])
 
   // A queue is a live thing; a snapshot of it is out of date by the time it
   // renders. Poll while the tab is open, at the same 5s cadence as the app's
@@ -1046,6 +1065,16 @@ export function AdminApp() {
 
   /** Optimism would be wrong here: the row is the record of what the
    *  server thinks, and the whole point of the control is to change that. */
+  // A new column starts with the end worth seeing: A first for emails, highest
+  // or newest first for everything else.
+  const sortUsers = (key: UserSortKey) => {
+    setPage(1)
+    setUserSort((s) =>
+      s.key === key
+        ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'email' ? 'asc' : 'desc' })
+  }
+
   const togglePlan = async (row: AdminUserRow) => {
     // free -> pro -> max -> free. Max is granted by hand only.
     const next = row.plan_tier === 'free' ? 'pro' : row.plan_tier === 'pro' ? 'max' : 'free'
@@ -1443,14 +1472,17 @@ export function AdminApp() {
       <table className="admin-table">
         <thead>
           <tr>
-            <th>Email</th>
-            <th>Plan</th>
-            <th>Notes</th>
-            <th>Completed</th>
-            <th>Storage</th>
-            <th>LLM calls (month)</th>
-            <th>Joined</th>
-            <th>Last login</th>
+            {USER_COLUMNS.map(({ key, label }) => {
+              const dir = userSort.key === key ? userSort.dir : null
+              return (
+                <th key={key} aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                  <button className={'admin-sort' + (dir ? ' is-active' : '')} onClick={() => sortUsers(key)}>
+                    {label}
+                    <span className="admin-sort-arrow" aria-hidden="true">{dir === 'asc' ? '▲' : '▼'}</span>
+                  </button>
+                </th>
+              )
+            })}
           </tr>
         </thead>
         <tbody>
