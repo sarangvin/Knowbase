@@ -9,6 +9,7 @@ import { installApiGate } from './apiGate'
 import { installUpdateCheck } from './appVersion'
 import { rememberRef } from './vault/remoteSource'
 import { captureDeepLink } from './deepLink'
+import { installPinchLock } from './pinchLock'
 import { isInternal, markAutomation } from './internal'
 
 // Before anything can call the API — see apiGate.ts.
@@ -16,6 +17,9 @@ installApiGate()
 
 // A phone keeps the app open for days; see appVersion.ts.
 installUpdateCheck()
+
+// iPhone pinch gestures; see pinchLock.ts.
+installPinchLock()
 
 // Credit a later sign-up to the reel link that brought them (?ref=yt|ig).
 rememberRef()
