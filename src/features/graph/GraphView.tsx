@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import ForceGraph2D, { type ForceGraphMethods } from 'react-force-graph-2d'
 import { useVault } from '../../vault/vaultStore'
 import { buildGraphData } from '../../vault/graph'
@@ -46,6 +47,7 @@ export function GraphView({ focusPath, compact }: { focusPath?: string; compact?
   const fgRef = useRef<ForceGraphMethods<GNode, GLink> | undefined>(undefined)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [hover, setHover] = useState<string | null>(null)
+  const [minZoom, setMinZoom] = useState(0.01)
 
   // Fresh data each render (the lib mutates link source/target into node refs).
   const data = useMemo(() => {
@@ -100,6 +102,22 @@ export function GraphView({ focusPath, compact }: { focusPath?: string; compact?
     return () => ro.disconnect()
   }, [])
 
+  // Frame the whole graph, and stop zooming out a little past that. Without a
+  // floor, one pinch on a phone shrank the graph to a dot. flushSync because
+  // the new floor has to be in place first: zoomToFit is held to the old one,
+  // which is too high when the pane has just got smaller.
+  const frame = useCallback((ms: number) => {
+    const fg = fgRef.current
+    const box = fg?.getGraphBbox()
+    if (!fg || !box) return
+    const pad = compact ? 24 : 70
+    const bw = box.x[1] - box.x[0]
+    const bh = box.y[1] - box.y[0]
+    const fit = Math.min((size.w - pad * 2) / bw, (size.h - pad * 2) / bh)
+    if (fit > 0 && Number.isFinite(fit)) flushSync(() => setMinZoom(Math.min(1, fit * 0.8)))
+    fg.zoomToFit(ms, pad)
+  }, [size.w, size.h, compact])
+
   // Configure physics + frame once per actual DATA change (guarded by ref, not
   // just the dependency array — size.w starts at 0 and ForceGraph2D doesn't
   // mount until it's nonzero, so on first mount this effect must still fire once
@@ -122,17 +140,17 @@ export function GraphView({ focusPath, compact }: { focusPath?: string; compact?
     // warmupTicks (below) runs the layout to completion synchronously before the
     // first paint, so a short delay is enough to let the canvas render once
     // before framing it (duration=0: no animated zoom needed).
-    const t = setTimeout(() => fg.zoomToFit(0, compact ? 24 : 70), 150)
+    const t = setTimeout(() => frame(0), 150)
     return () => clearTimeout(t)
-  }, [data, compact, size.w])
+  }, [data, compact, size.w, frame])
 
   // On resize, just re-frame the EXISTING (already-settled) layout — never restart
   // the physics. size.w is checked so this doesn't fire before the graph exists.
   useEffect(() => {
     if (size.w === 0) return
-    const t = setTimeout(() => fgRef.current?.zoomToFit(200, compact ? 24 : 70), 50)
+    const t = setTimeout(() => frame(200), 50)
     return () => clearTimeout(t)
-  }, [size.w, size.h, compact])
+  }, [size.w, frame])
 
   const accent = cssVar('--accent') || '#f28136'
   const faint = cssVar('--text-faint') || '#7a6f66'
@@ -148,6 +166,7 @@ export function GraphView({ focusPath, compact }: { focusPath?: string; compact?
           ref={fgRef}
           width={size.w}
           height={size.h}
+          minZoom={minZoom}
           graphData={data}
           backgroundColor={bg}
           // Run the layout to completion before the first paint (no visible
