@@ -224,8 +224,8 @@
 .note-deck.is-swipeable .note-scroll {
   /* The one line that makes this possible: vertical drags stay the
      browser's, so reading and scrolling are untouched, and sideways ones come
-     to us. Pinch-zoom kept for anyone who needs the text larger. */
-  touch-action: pan-y pinch-zoom;
+     to us. No pinch-zoom, as in the rest of the shell (see index.css). */
+  touch-action: pan-y;
   /* Opaque, because the next note is right behind it. */
   background: var(--bg-primary);
 }

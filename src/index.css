@@ -169,6 +169,26 @@ html, body {
   overscroll-behavior: none;
 }
 
+/* The shell is a fixed frame, so the browser's own pinch and double-tap zoom
+   magnified all of it, top bar and tabs included, and left it half off the
+   screen until it was pinched back out. Scrolling stays; page zoom goes.
+   On body so portalled dialogs are covered too, and in CSS because iOS
+   ignores user-scalable=no. Only while the shell is up: the homepage and
+   sign-up can still be zoomed. Inside the app, Settings has text size, and
+   the graph does its own pinch zoom. */
+body:has(> #root .app) {
+  touch-action: pan-x pan-y;
+}
+
+/* iOS zooms the page in when a field with text under 16px is focused, and
+   does not zoom back out. Divided by the text-size zoom when that shrinks
+   things. !important because each field sets its own size. */
+@media (pointer: coarse) {
+  input, textarea, select, .cm-content {
+    font-size: calc(max(16px, 1em) / min(1, var(--ui-zoom, 1))) !important;
+  }
+}
+
 button {
   font-family: inherit;
   color: inherit;
