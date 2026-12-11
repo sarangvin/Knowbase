@@ -169,6 +169,7 @@ export const subscriptions = pgTable(
     status: text('status').notNull().default('created'), // Razorpay's: created|authenticated|active|pending|halted|cancelled|completed|expired
     planTier: text('plan_tier').notNull().default('free'), // what was bought, 'pro' | 'max', whatever the status
     interval: text('interval').notNull().default('monthly'), // 'monthly' | 'yearly'
+    currency: text('currency').notNull().default('INR'), // 'INR' | 'USD' | 'EUR'
     currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
     /** It stops at currentPeriodEnd: they cancelled, or it has run its full length. */
     cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),

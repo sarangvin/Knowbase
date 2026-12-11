@@ -4,7 +4,7 @@ import { useVault } from '../../vault/vaultStore'
 import type { RemoteUser } from '../../vault/remoteSource'
 import { Check } from '../../ui/icons'
 import { cancelSubscription, checkout, getSubscriptionStatus, verifyPayment, type SubscriptionStatus } from './billing'
-import { OFFERS, PAYMENTS_ENABLED, atLeastPro, planLabel, rupees, type Interval, type PaidTier } from './plans'
+import { OFFERS, PAYMENTS_ENABLED, atLeastPro, planLabel, money, type Interval, type PaidTier } from './plans'
 
 const RANK = { free: 0, pro: 1, max: 2 } as const
 
@@ -69,6 +69,7 @@ export function PlanSection({ user }: { user: RemoteUser }) {
   }
 
   const buy = (to: PaidTier) => {
+    if (!sub) return
     if (paying) {
       const ok = confirm(
         to === tier
@@ -78,7 +79,7 @@ export function PlanSection({ user }: { user: RemoteUser }) {
       if (!ok) return
     }
     void act(to, async () => {
-      const paid = await checkout(to, interval, { name: user.displayName, email: user.email }, `${planLabel(to)}, ${interval}`)
+      const paid = await checkout(to, interval, sub.currency, { name: user.displayName, email: user.email }, `${planLabel(to)}, ${interval}`)
       if (!paid) return
       setMessage('Payment received. Turning your plan on…')
       let active = await verifyPayment(paid)
@@ -164,7 +165,9 @@ export function PlanSection({ user }: { user: RemoteUser }) {
                 <div key={o.tier} className={'plan-card' + (o.tier === tier ? ' is-current' : '') + (o.tier === shown ? '' : ' is-unpicked')}>
                   <div className="plan-card-name">{planLabel(o.tier)}</div>
                   <div className="plan-card-price">
-                    {rupees(o.price[interval])}
+                    {/* Held back until the server says which currency, rather than
+                        showing one price and then another. */}
+                    {sub ? money(o.price[sub.currency][interval], sub.currency) : '…'}
                     <span>
                       {interval === 'monthly' ? ' a month' : ' a year'}
                       {interval === 'yearly' && <span className="plan-narrow">, 2 months free</span>}

@@ -5,7 +5,7 @@
 //
 // Uses whichever keys are in the environment — test keys make test plans,
 // live keys live ones. Safe to run again: a plan that already matches on
-// name, period and amount is reused. Plans can't be deleted at Razorpay.
+// name, period, amount and currency is reused. Plans can't be deleted at Razorpay.
 import Razorpay from 'razorpay'
 import { OFFERS } from './catalog.js'
 
@@ -21,12 +21,12 @@ for (const o of OFFERS) {
   const name = `Rabbithole ${o.tier === 'max' ? 'Max' : 'Pro'} (${o.interval})`
   const found = items.find(
     (p) => p.item.name === name && p.period === o.interval && p.interval === 1 &&
-      Number(p.item.amount) === o.amount && p.item.currency === 'INR',
+      Number(p.item.amount) === o.amount && p.item.currency === o.currency,
   )
   const plan = found ?? (await razorpay.plans.create({
     period: o.interval,
     interval: 1,
-    item: { name, amount: o.amount, currency: 'INR' },
+    item: { name, amount: o.amount, currency: o.currency },
   }))
   console.log(`${o.env}=${plan.id}`)
 }

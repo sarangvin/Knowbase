@@ -19,8 +19,10 @@ view. See `../../.claude/plans` (or ask) for the plan this was built against.
    - `ANTHROPIC_API_KEY` — your own Anthropic key, powers the paid Pro tier's model.
    - `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` — from dashboard.razorpay.com → Settings → API Keys.
    - `RAZORPAY_PLAN_{PRO,MAX}_{MONTHLY,YEARLY}` — printed by `npm run billing:plans`, which
-     creates the four plans in `src/billing/catalog.ts` using the keys above. Test and live
-     mode each need their own run.
+     creates the plans in `src/billing/catalog.ts` using the keys above. Test and live
+     mode each need their own run. The same names ending `_USD` and `_EUR` are the dollar and
+     euro plans: Europe sees euros, India rupees and everyone else dollars, by Vercel's
+     location headers. Leave a currency out and those readers see rupees.
    - `RAZORPAY_WEBHOOK_SECRET` — a secret you make up and enter when adding the webhook URL
      (`https://<your-domain>/api/billing/webhook`) under Settings → Webhooks; enable every
      `subscription.*` event.

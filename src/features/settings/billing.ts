@@ -1,12 +1,14 @@
 // Client for /api/billing/*. The server decides what a payment bought by
 // asking Razorpay (backend/src/billing/subscriptions.ts); nothing here grants
 // a plan.
-import type { Interval, PaidTier } from './plans'
+import type { Currency, Interval, PaidTier } from './plans'
 
 export interface SubscriptionStatus {
   /** Razorpay's word for it, or 'none'. */
   status: string
   planTier: 'free' | PaidTier
+  /** What they pay in, or would: the server goes by where they are. */
+  currency: Currency
   interval: Interval | null
   currentPeriodEnd: string | null
   /** Stops at currentPeriodEnd: cancelled, or at its full length. */
@@ -80,11 +82,12 @@ declare global {
 export async function checkout(
   tier: PaidTier,
   interval: Interval,
+  currency: Currency,
   who: { name: string | null; email: string },
   description: string,
 ): Promise<CheckoutResult | null> {
   const [{ subscriptionId, keyId }] = await Promise.all([
-    post<{ subscriptionId: string; keyId: string }>('subscribe', { tier, interval }, 'Could not start checkout'),
+    post<{ subscriptionId: string; keyId: string }>('subscribe', { tier, interval, currency }, 'Could not start checkout'),
     loadCheckoutScript(),
   ])
   return new Promise((resolve) => {

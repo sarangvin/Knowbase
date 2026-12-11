@@ -18,14 +18,19 @@ export function planLabel(planTier?: string | null): string {
 
 export type PaidTier = 'pro' | 'max'
 export type Interval = 'monthly' | 'yearly'
+export type Currency = 'INR' | 'USD' | 'EUR'
 
-/** What is for sale, as shown. Prices in rupees, mirroring
+/** What is for sale, as shown. Prices mirror
  *  backend/src/billing/catalog.ts, which says how to change one; the lines
  *  mirror the limits in backend/src/plans.ts. */
-export const OFFERS: { tier: PaidTier; price: Record<Interval, number>; points: string[] }[] = [
+export const OFFERS: { tier: PaidTier; price: Record<Currency, Record<Interval, number>>; points: string[] }[] = [
   {
     tier: 'pro',
-    price: { monthly: 100, yearly: 1000 },
+    price: {
+      INR: { monthly: 100, yearly: 1000 },
+      USD: { monthly: 5, yearly: 50 },
+      EUR: { monthly: 5, yearly: 50 },
+    },
     points: [
       'No limit on active collections (Free has 5)',
       'No limit on new notes a day (Free has 20)',
@@ -37,7 +42,11 @@ export const OFFERS: { tier: PaidTier; price: Record<Interval, number>; points: 
   },
   {
     tier: 'max',
-    price: { monthly: 500, yearly: 5000 },
+    price: {
+      INR: { monthly: 500, yearly: 5000 },
+      USD: { monthly: 25, yearly: 250 },
+      EUR: { monthly: 25, yearly: 250 },
+    },
     points: [
       'Everything in Pro',
       'Pictures for 100 notes a day',
@@ -48,6 +57,6 @@ export const OFFERS: { tier: PaidTier; price: Record<Interval, number>; points: 
   },
 ]
 
-export function rupees(n: number): string {
-  return '₹' + n.toLocaleString('en-IN')
+export function money(n: number, currency: Currency): string {
+  return { INR: '₹', USD: '$', EUR: '€' }[currency] + n.toLocaleString('en-IN')
 }

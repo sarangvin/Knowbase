@@ -7,17 +7,24 @@ import { db } from '../db/client.js'
 import { subscriptions } from '../db/schema.js'
 import { requireAuth } from '../auth/session.js'
 import { asyncHandler } from '../middleware/asyncHandler.js'
-import { findOffer, tierRank } from '../billing/catalog.js'
+import { currencyFor, findOffer, tierRank, type Currency } from '../billing/catalog.js'
 import {
   BillingNotConfiguredError, cancelSubscription, createSubscription, verifyCheckoutSignature, verifyWebhookSignature,
 } from '../billing/razorpay.js'
-import { isLive, subscriptionsOf, syncSubscription } from '../billing/subscriptions.js'
+import { isLive, subscriptionsOf, syncSubscription, type SubscriptionRow } from '../billing/subscriptions.js'
 
 export const billingRouter = Router()
 billingRouter.use(requireAuth)
 
 /** A checkout opened this recently is reused rather than started again. */
 const REUSE_MS = 30 * 60_000
+
+/** What this reader is shown and charged. Someone already paying stays in the
+ *  currency they pay in, wherever they are today. */
+function currencyOf(req: Request, current: SubscriptionRow | undefined): Currency {
+  if (current && isLive(current)) return current.currency as Currency
+  return currencyFor(req.get('x-vercel-ip-country'), req.get('x-vercel-ip-continent'))
+}
 
 billingRouter.get('/subscription', asyncHandler(async (req, res) => {
   let [current] = await subscriptionsOf(req.user!.id)
@@ -31,26 +38,23 @@ billingRouter.get('/subscription', asyncHandler(async (req, res) => {
       console.error('Could not refresh subscription', err)
     }
   }
+  const currency = currencyOf(req, current)
   res.json(
     current
       ? {
+          currency,
           status: current.status,
           planTier: isLive(current) ? current.planTier : 'free',
           interval: current.interval,
           currentPeriodEnd: current.currentPeriodEnd,
           cancelAtPeriodEnd: current.cancelAtPeriodEnd,
         }
-      : { status: 'none', planTier: 'free', interval: null, currentPeriodEnd: null, cancelAtPeriodEnd: false },
+      : { currency, status: 'none', planTier: 'free', interval: null, currentPeriodEnd: null, cancelAtPeriodEnd: false },
   )
 }))
 
 billingRouter.post('/subscribe', asyncHandler(async (req, res) => {
   const user = req.user!
-  const offer = findOffer(req.body?.tier, req.body?.interval)
-  if (!offer) {
-    res.status(400).json({ error: 'Choose Pro or Max, monthly or yearly.' })
-    return
-  }
 
   // A checkout from a moment ago may have been paid without us hearing yet.
   // Ask before offering to charge again.
@@ -68,6 +72,19 @@ billingRouter.post('/subscribe', asyncHandler(async (req, res) => {
     return
   }
   const current = rows.find(isLive)
+  const currency = currencyOf(req, current)
+  const offer = findOffer(req.body?.tier, req.body?.interval, currency)
+  if (!offer) {
+    res.status(400).json({ error: 'Choose Pro or Max, monthly or yearly.' })
+    return
+  }
+  // The price on the page is the price charged: a page opened somewhere else
+  // has to be loaded again. One from before currencies says nothing, and was
+  // showing rupees.
+  if ((req.body?.currency ?? 'INR') !== currency) {
+    res.status(409).json({ error: 'Prices are different where you are now. Reload the page to see them.' })
+    return
+  }
   if (current) {
     // Moving up only: to a higher plan, or the same one by the year. Moving
     // down would end something already paid for, so that waits for its end.
@@ -92,7 +109,7 @@ billingRouter.post('/subscribe', asyncHandler(async (req, res) => {
   const open = rows.find(
     (r) =>
       r.status === 'created' && r.razorpaySubscriptionId &&
-      r.planTier === offer.tier && r.interval === offer.interval &&
+      r.planTier === offer.tier && r.interval === offer.interval && r.currency === offer.currency &&
       r.createdAt.getTime() > Date.now() - REUSE_MS,
   )
   let subscriptionId = open?.razorpaySubscriptionId
@@ -103,6 +120,7 @@ billingRouter.post('/subscribe', asyncHandler(async (req, res) => {
       razorpaySubscriptionId: subscriptionId,
       planTier: offer.tier,
       interval: offer.interval,
+      currency: offer.currency,
     })
   }
   res.json({ subscriptionId, keyId: process.env.RAZORPAY_KEY_ID })
