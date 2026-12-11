@@ -5,6 +5,7 @@
 // Gemma models, matching the product requirement, via the same key you'd get
 // from https://aistudio.google.com/apikey.
 import { readSSE } from '../sse.js'
+import { isBestEffort } from '../models.js'
 import type { Usage } from './anthropic.js'
 
 interface GeminiChunk {
@@ -95,9 +96,15 @@ export async function* streamGeminiChat(
       // Gemma 4 thinks at length before answering unless told not to: a
       // study-material prompt took 75-115s with it on. "minimal" is the
       // lowest level these models accept (a thinking budget of 0 is
-      // refused with a 400), and on a small prompt cut 12s to 4s. Gemini
-      // models are left at their defaults.
-      ...(model.startsWith('gemma-') ? { generationConfig: { thinkingConfig: { thinkingLevel: 'minimal' } } } : {}),
+      // refused with a 400), and on a small prompt cut 12s to 4s. The Flash
+      // models think too: at their default a plan took 18-21s, past the
+      // slice a waiting reader's call allows them, and at "low" about 8s.
+      // Flash-Lite is left at its default, which is already fast.
+      ...(model.startsWith('gemma-')
+        ? { generationConfig: { thinkingConfig: { thinkingLevel: 'minimal' } } }
+        : isBestEffort(model)
+          ? { generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }
+          : {}),
     }),
   })
   if (!res.ok || !res.body) {

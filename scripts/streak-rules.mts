@@ -3,7 +3,7 @@
 //   DATABASE_URL=postgres://x@localhost/none npx tsx scripts/streak-rules.mts
 import { computeStreak } from '../backend/src/usage/streak.ts'
 import { limitsFor, tierOf, NEW_ACCOUNTS_DAILY_MODEL_CALLS } from '../backend/src/plans.ts'
-import { DEFAULT_MODEL_CHAIN, configuredChain } from '../backend/src/llm/models.ts'
+import { DEFAULT_MODEL_CHAIN, configuredChain, isBestEffort, isDailyCap } from '../backend/src/llm/models.ts'
 
 let failed = 0
 const check = (name: string, ok: boolean, detail = '') => {
@@ -78,7 +78,11 @@ check('sources: free and new cannot, pro can once, max can again',
 // Model fallback chain.
 delete process.env.GEMINI_MODEL
 delete process.env.GEMINI_MODELS
-check('models: default chain starts at gemini-3.5-flash-lite', configuredChain()[0] === 'gemini-3.5-flash-lite')
+const tiers = configuredChain().map((m) => (isBestEffort(m) ? 0 : m.startsWith('gemini-') ? 1 : 2))
+check('models: Flash first, then Flash-Lite, then Gemma', tiers.every((t, i) => i === 0 || t >= tiers[i - 1]) && new Set(tiers).size === 3, configuredChain().join(' '))
+check('models: a per-day 429 is a daily cap, a per-minute one is not',
+  isDailyCap({ status: 429, body: '"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"' }) &&
+  !isDailyCap({ status: 429, body: '"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"' }))
 check('models: chain has no duplicates', new Set(DEFAULT_MODEL_CHAIN).size === DEFAULT_MODEL_CHAIN.length)
 process.env.GEMINI_MODEL = ''
 check('models: empty GEMINI_MODEL is ignored, not sent as ""', !configuredChain().includes(''))

@@ -64,11 +64,13 @@ llmRouter.post('/free/chat', askAiLimit, asyncHandler(async (req, res) => {
   let usage: Usage = {}
   let model = primaryModel()
   let fellBackFrom: string[] = []
+  let dailyCapped: string[] = []
   await pipeTextStream(
     res,
-    streamGeminiWithFallback(apiKey, parsed.system, parsed.user, (u) => { usage = u }, (m, skipped) => {
+    streamGeminiWithFallback(apiKey, parsed.system, parsed.user, (u) => { usage = u }, (m, skipped, capped) => {
       model = m
       fellBackFrom = skipped
+      dailyCapped = capped
     }),
   )
   void logUsageEvent({
@@ -80,7 +82,12 @@ llmRouter.post('/free/chat', askAiLimit, asyncHandler(async (req, res) => {
     outputTokens: usage.outputTokens,
     latencyMs: Date.now() - start,
     // What askAiLimit counts.
-    metadata: fellBackFrom.length ? { source: 'ask-ai', fellBackFrom } : { source: 'ask-ai' },
+    metadata: {
+      source: 'ask-ai',
+      ...(fellBackFrom.length ? { fellBackFrom } : {}),
+      // Read back by models.ts, so other instances skip these until the reset.
+      ...(dailyCapped.length ? { dailyCapped } : {}),
+    },
   })
 }))
 

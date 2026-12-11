@@ -57,7 +57,8 @@ calls per quota day. `pro` wins outright, approved or not (it is paid for, or
 granted by hand in admin while payments are off). Otherwise an unapproved
 account is tier `new` whatever its plan row says; an approved one is its plan.
 
-**Model chain**: starts at `gemini-3.5-flash-lite`; no duplicates; an empty
+**Model chain**: Flash models first, then Flash-Lite, then Gemma; a per-day
+429 counts as a daily cap and a per-minute one does not; no duplicates; an empty
 `GEMINI_MODEL=` is ignored (it used to be sent as a model named `""`, which is
 what 404'd locally); a set `GEMINI_MODEL` goes first.
 
@@ -78,13 +79,14 @@ fills them (`--dry` counts first; identical library copies are copied, not
 regenerated). Until then a deal on such notes fills up to 6 in the background
 and asks the reader to try again in a minute.
 
-### Slow-model fallback (`scripts/slow-model.mts`, needs the Gemini key and a local DB)
+### Model fallback (`scripts/model-chain.mts`, needs a local DB, makes no model requests)
 
-Fakes a primary that hangs instead of erroring, which is how the model was
-actually failing on 2026-10-06 (median 16s, calls timing out, no HTTP errors).
-Expect the call to answer from the next model after about 8s of a 20s budget,
-the following call to skip the benched primary, and an all-models-hang call to
-end in `ModelTimeoutError` at its deadline rather than hanging.
+Fakes Google's answers. With every Flash model out of requests for the day,
+Flash-Lite answers the same call, the next call asks only Flash-Lite, and so
+does a fresh process with nothing in memory (it reads the caps from the usage
+log). With the Flash models hanging, Flash-Lite answers after the one 10s
+slice they share, in Ask AI too. With everything hanging, the call ends in
+`ModelTimeoutError` at its deadline.
 
 ## 2. Deploy status
 

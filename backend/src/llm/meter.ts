@@ -9,7 +9,7 @@
 // Rate limits are per API key, not per route, so the meter has to sit under
 // everything that spends the key.
 import { streamGeminiChat, GeminiHttpError, GeminiCutOffError } from './providers/gemini.js'
-import { modelChain, isFallbackStatus, reportModelFailure, reportModelSuccess } from './models.js'
+import { modelChain, isBestEffort, isDailyCap, isFallbackStatus, reportModelFailure, reportModelSuccess } from './models.js'
 import type { Usage } from './providers/anthropic.js'
 import { logUsageEvent } from '../usage/logEvent.js'
 import { eq } from 'drizzle-orm'
@@ -129,6 +129,13 @@ export function timeoutFor(source: string): number {
   return TIMEOUT_BY_SOURCE[source] ?? DEFAULT_TIMEOUT_MS
 }
 
+/** Less time than this is not worth starting a Flash model with. */
+const MIN_FLASH_MS = 3_000
+
+/** How long Ask AI waits for the Flash models, together, to start answering
+ *  before it moves on to Flash-Lite. */
+const ASK_AI_FLASH_MS = 10_000
+
 /**
  * Collect a full Gemini response and log one llm_call event for it.
  *
@@ -160,6 +167,9 @@ export async function meteredGeminiCall(
   let model = candidates[0]
   /** Models that refused before this one answered, for the usage log. */
   const skipped: string[] = []
+  /** Those of them that are out of requests until the quota resets. Logged,
+   *  so every other instance skips them without asking (models.ts). */
+  const dailyCapped: string[] = []
   let timedOut = false
 
   // The whole stream, not just the first byte. A model that dribbles tokens
@@ -176,6 +186,22 @@ export async function meteredGeminiCall(
   // 8s), so a slow primary costs a quarter-minute rather than the call, and
   // the last model left gets whatever remains.
   const sliceMs = Math.max(8_000, Math.round(timeoutMs * 0.4))
+
+  // The Flash models at the front of the chain share one slice between them.
+  // Given one each, two slow ones would spend the whole deadline and the call
+  // would fail without reaching the models that answer in seconds. Once it is
+  // spent, the rest of them are passed over for this call. Not applied to a
+  // caller's own list, which may hold nothing else.
+  const flashUntil = start + sliceMs
+  const hasFastModel = candidates.some((m) => !isBestEffort(m))
+  const passOver = (i: number) =>
+    !opts.models?.length && hasFastModel && isBestEffort(candidates[i]) &&
+    flashUntil - Date.now() < MIN_FLASH_MS && candidates.slice(i + 1).some((m) => !isBestEffort(m))
+  const nextAfter = (i: number) => candidates.find((_, j) => j > i && !passOver(j))
+  const budgetFor = (m: string) =>
+    !opts.models?.length && hasFastModel && isBestEffort(m)
+      ? Math.max(MIN_FLASH_MS, flashUntil - Date.now())
+      : sliceMs
 
   const attempt = async (m: string, budgetMs: number | null): Promise<string> => {
     // Its own controller, so giving up on this model does not abort the
@@ -215,10 +241,11 @@ export async function meteredGeminiCall(
   // race, one unresponsive stream holds the invocation exactly as before.
   const consume = (async () => {
     for (let i = 0; ; i++) {
+      if (passOver(i)) continue
       model = candidates[i]
       const last = i === candidates.length - 1
       try {
-        const out = await attempt(model, last ? null : sliceMs)
+        const out = await attempt(model, last ? null : budgetFor(model))
         reportModelSuccess(model)
         return out
       } catch (err) {
@@ -234,11 +261,11 @@ export async function meteredGeminiCall(
               provider: 'gemini',
               model,
               latencyMs: err.ms,
-              metadata: { source: opts.source, timedOut: true, gaveUpAfterMs: err.ms, fellBackTo: candidates[i + 1] },
+              metadata: { source: opts.source, timedOut: true, gaveUpAfterMs: err.ms, fellBackTo: nextAfter(i) },
             })
           }
           skipped.push(model)
-          console.warn(`[model] ${model} gave no answer in ${Math.round(err.ms / 1000)}s; trying ${candidates[i + 1]} (${opts.source})`)
+          console.warn(`[model] ${model} gave no answer in ${Math.round(err.ms / 1000)}s; trying ${nextAfter(i)} (${opts.source})`)
           usage = {}
           continue
         }
@@ -257,22 +284,23 @@ export async function meteredGeminiCall(
               model,
               inputTokens: usage.inputTokens,
               outputTokens: usage.outputTokens,
-              metadata: { source: opts.source, cutOff: true, chars: err.chars, fellBackTo: candidates[i + 1] ?? null },
+              metadata: { source: opts.source, cutOff: true, chars: err.chars, fellBackTo: nextAfter(i) ?? null },
             })
           }
           usage = {}
           if (!last) {
             skipped.push(model)
-            console.warn(`[model] ${model} cut off after ${err.chars} chars; trying ${candidates[i + 1]} (${opts.source})`)
+            console.warn(`[model] ${model} cut off after ${err.chars} chars; trying ${nextAfter(i)} (${opts.source})`)
             continue
           }
           throw err
         }
         if (err instanceof GeminiHttpError && isFallbackStatus(err.status)) {
           reportModelFailure(model, err)
+          if (isDailyCap(err)) dailyCapped.push(model)
           if (!last) {
             skipped.push(model)
-            console.warn(`[model] ${model} answered ${err.status}; trying ${candidates[i + 1]} (${opts.source})`)
+            console.warn(`[model] ${model} answered ${err.status}; trying ${nextAfter(i)} (${opts.source})`)
             continue
           }
         }
@@ -314,6 +342,7 @@ export async function meteredGeminiCall(
       // And these are the signal that a model is out: which ones refused
       // before `model` (the one that answered, or failed last) was reached.
       if (skipped.length) metadata.fellBackFrom = skipped
+      if (dailyCapped.length) metadata.dailyCapped = dailyCapped
       void logUsageEvent({
         userId: opts.userId,
         eventType: 'llm_call',
@@ -343,31 +372,50 @@ export async function* streamGeminiWithFallback(
   system: string,
   user: string,
   onUsage: (usage: Usage) => void,
-  onModel: (model: string, fellBackFrom: string[]) => void,
+  onModel: (model: string, fellBackFrom: string[], dailyCapped: string[]) => void,
 ): AsyncGenerator<string> {
   const candidates = await modelChain(apiKey)
   const skipped: string[] = []
+  const dailyCapped: string[] = []
+  const flashUntil = Date.now() + ASK_AI_FLASH_MS
   for (let i = 0; i < candidates.length; i++) {
     const model = candidates[i]
-    const gen = streamGeminiChat(apiKey, system, user, model, onUsage)
+    // A Flash model is only waited on while there is something faster after it.
+    const limited = isBestEffort(model) && candidates.slice(i + 1).some((m) => !isBestEffort(m))
+    const waitMs = flashUntil - Date.now()
+    if (limited && waitMs < MIN_FLASH_MS) continue
+    const ac = new AbortController()
+    let tooSlow = false
+    const timer = limited ? setTimeout(() => { tooSlow = true; ac.abort() }, waitMs) : undefined
+    const gen = streamGeminiChat(apiKey, system, user, model, onUsage, ac.signal)
     let first: IteratorResult<string>
     try {
       first = await gen.next()
     } catch (err) {
+      if (tooSlow) {
+        reportModelFailure(model, 'timeout')
+        skipped.push(model)
+        console.warn(`[model] ${model} did not start answering in ${Math.round(waitMs / 1000)}s; trying the next one (ask-ai)`)
+        continue
+      }
       const cutOff = err instanceof GeminiCutOffError
       if (cutOff || (err instanceof GeminiHttpError && isFallbackStatus(err.status))) {
         reportModelFailure(model, cutOff ? { status: 503 } : err)
+        if (!cutOff && isDailyCap(err)) dailyCapped.push(model)
         if (i < candidates.length - 1) {
           skipped.push(model)
           console.warn(`[model] ${model} ${cutOff ? 'cut off before answering' : `answered ${err.status}`}; trying ${candidates[i + 1]} (ask-ai)`)
           continue
         }
       }
-      onModel(model, skipped)
+      onModel(model, skipped, dailyCapped)
       throw err
+    } finally {
+      // Only the wait for the first words is limited, never the reply itself.
+      clearTimeout(timer)
     }
     reportModelSuccess(model)
-    onModel(model, skipped)
+    onModel(model, skipped, dailyCapped)
     if (!first.done) yield first.value
     try {
       yield* gen

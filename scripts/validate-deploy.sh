@@ -80,13 +80,13 @@ echo "== 6. Gemini model chain is available to the key =="
 if [ -f backend/.env ] && grep -q '^GEMINI_API_KEY=.' backend/.env; then
   KEY=$(grep '^GEMINI_API_KEY=' backend/.env | cut -d= -f2- | tr -d '"')
   listing=$(curl -s "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=$KEY")
-  for m in gemini-3.5-flash-lite gemini-3.1-flash-lite; do
+  for m in gemini-3.7-flash gemini-3.6-flash gemini-3.5-flash gemini-3-flash-preview gemini-3.5-flash-lite gemini-3.1-flash-lite gemma-4-26b-a4b-it; do
     echo "$listing" | grep -q "\"models/$m\"" && pass "$m is listed for the key" || bad "$m is not listed for the key"
   done
   r=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
       -d '{"contents":[{"role":"user","parts":[{"text":"Say ok."}]}]}' \
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$KEY")
-  ok "primary model answers a live request" "$([ "$r" = 200 ] && echo 1 || echo 0)" "http $r (a 429 means the day's quota is spent, which the chain is for)"
+  ok "Flash-Lite, which carries most calls, answers a live request" "$([ "$r" = 200 ] && echo 1 || echo 0)" "http $r (a 429 means the day's quota is spent, which the chain is for)"
 else
   skp "model chain checks" "no GEMINI_API_KEY in backend/.env"
 fi

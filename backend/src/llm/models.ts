@@ -20,51 +20,57 @@
 // and it has not failed recently — a failure benches it for as long as that
 // kind of failure lasts.
 //
-// Order is set by quota first and speed second. AI Studio's free tier
-// (KnowBase project, read off the rate-limit page):
-//   Flash-Lite models   15 requests/min   500 requests/day each
+// Order is set by quality: the Flash models newest first, then Flash-Lite,
+// then Gemma. AI Studio's free tier (KnowBase project, rate-limit page):
 //   Flash models         5 requests/min    20 requests/day each
-// So the real backup is the other Flash-Lite. The Flash models are a small
-// reserve — 20 a day each covers roughly one onboarding — that is worth
-// having for a bad afternoon and useless as a plan. Measured with a
-// five-subtopic plan prompt like onboarding's:
-//   gemini-3.5-flash-lite   2.5s   500/day  — the primary
-//   gemini-3.1-flash-lite   2.0s   500/day
-//   gemini-3.5-flash        6.2s    20/day
-//   gemini-3.6-flash        9.2s    20/day
-//   gemini-3.7-flash         —      20/day  — answered 503 on the probe;
-//   gemini-3-flash-preview   —      20/day    kept because a 503 is benched
-//                                             in one call and costs nothing
-//   gemma-4-26b-a4b-it     27s              — thinks at length first; the
-//                                             last resort, by speed
+//   Flash-Lite models   15 requests/min   500 requests/day each
+// So the Flash models answer the first ~80 calls of a day and Flash-Lite
+// carries the rest. Two things keep that from costing a reader time:
+//
+//   - A model that hits its daily cap is remembered in the usage log, not
+//     only in memory, so no other instance asks it again before the reset.
+//   - All Flash models together get one slice of a call's deadline
+//     (isBestEffort, meter.ts). They think before answering and are often
+//     overloaded: on a five-subtopic plan prompt 3.6-flash took 8-37s and
+//     3.5-flash up to 26s, with 503s from 3.7 and 3.5, while the Flash-Lites
+//     took 3-6s. Without the shared slice, two slow Flash models would use up
+//     a 25s call before Flash-Lite was ever asked.
+//
+// gemma-4-26b-a4b-it stays the last resort, by speed (27s).
 // Left out on purpose: gemma-4-31b-it (80s), gemini-3.8-flash (did not return
 // valid JSON), gemini-flash-lite-latest (an alias, so most likely the same
 // model and the same quota as the primary), and the 2.5 models (404).
 //
 // The per-minute limits matter as much as the daily ones: onboarding fires a
-// plan and five drafts at once, and two people starting together is a 429
-// on the primary. That benches it for a minute, and the overflow goes to
-// 3.1-flash-lite rather than failing.
+// plan and five drafts at once, which is already a 429 on the primary. That
+// benches it for a minute, and the overflow goes to the next model rather
+// than failing.
 //
 // GEMINI_MODEL, if set, is tried first. GEMINI_MODELS (comma-separated)
 // replaces the chain. Both need a redeploy, like any env change.
 //
-// Benching is per server instance, in memory. That is deliberate: each
-// instance learns within one failed call, and a shared store would add a
-// query to every model call to save the occasional instance one fast 503.
+// Most benching is per server instance, in memory: each instance learns
+// within one failed call, and a 503 or a per-minute 429 is over quickly.
+// Timeouts and daily caps are the exceptions, read from the usage log.
 import { sql } from 'drizzle-orm'
 import { db } from '../db/client.js'
-import { QUOTA_TZ } from '../usage/quotaWindow.js'
+import { QUOTA_TZ, SINCE_QUOTA_RESET } from '../usage/quotaWindow.js'
 
 export const DEFAULT_MODEL_CHAIN = [
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3-flash-preview',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
-  'gemini-3.5-flash',
-  'gemini-3.6-flash',
-  'gemini-3.7-flash',
-  'gemini-3-flash-preview',
   'gemma-4-26b-a4b-it',
 ]
+
+/** The Flash models: better answers, but slow and scarce, so they share one
+ *  slice of a call's deadline instead of getting one each (meter.ts). */
+export function isBestEffort(model: string): boolean {
+  return /^gemini-.*flash/.test(model) && !model.includes('lite')
+}
 
 /** Failures that say "this model, right now" rather than "this request". A
  *  400 is the request — the next model would refuse it too — so it is not
@@ -84,34 +90,55 @@ const benched = new Map<string, number>()
 let listing: { at: number; names: Set<string> } | null = null
 const LISTING_TTL = HOUR
 
-/** Models that timed out recently on *any* instance, from the usage log.
+/** Models to avoid that *any* instance found out about, from the usage log:
+ *  those that timed out recently, and those out of requests until the reset.
  *
  *  Benching in memory is per instance, and a retry — which is what a reader
  *  does when a deck fails to build — often lands on a different one. That
  *  happened: two flashcard builds 28 seconds apart both went to the slow
- *  primary and both waited out 25 seconds. The timeouts are already logged
- *  (meter.ts), so the log is the shared memory. Cached briefly so this is
- *  one cheap query per ten seconds, not one per call.
+ *  primary and both waited out 25 seconds. And with four models capped at 20
+ *  requests a day at the front of the chain, every cold instance would ask
+ *  all four again before reaching one that answers. meter.ts logs both, so
+ *  the log is the shared memory. Cached briefly so this is one cheap query
+ *  per ten seconds, not one per call.
  *
- *  Only timeouts: an HTTP refusal is not logged as a failure, and a refusal
- *  is fast enough to cost the next call almost nothing to rediscover. */
+ *  Other refusals are not shared: they pass within a minute or two, and are
+ *  fast enough to cost the next call almost nothing to rediscover. */
 const SLOW_WINDOW_SECONDS = 120
-let slowCache: { at: number; models: Set<string> } = { at: 0, models: new Set() }
-async function recentlySlow(): Promise<Set<string>> {
-  if (Date.now() - slowCache.at < 10_000) return slowCache.models
+/** Longer for the Flash models, whose slow spells last, and which have a
+ *  fast model to hand over to. */
+const BEST_EFFORT_SLOW_SECONDS = 600
+interface SharedState { at: number; slow: Set<string>; capped: Set<string> }
+let shared: SharedState = { at: 0, slow: new Set(), capped: new Set() }
+async function sharedState(): Promise<SharedState> {
+  if (Date.now() - shared.at < 10_000) return shared
   try {
     const r = await db.execute(sql`
-      SELECT DISTINCT model FROM usage_events
+      SELECT model, 'slow' AS why, extract(epoch FROM now() - max(created_at))::int AS age
+      FROM usage_events
       WHERE event_type = 'llm_call' AND metadata->>'timedOut' = 'true'
-        AND created_at > now() - ${SLOW_WINDOW_SECONDS} * interval '1 second'
+        AND created_at > now() - ${BEST_EFFORT_SLOW_SECONDS} * interval '1 second'
         AND model IS NOT NULL
+      GROUP BY model
+      UNION ALL
+      SELECT DISTINCT capped, 'capped', 0
+      FROM usage_events, jsonb_array_elements_text(metadata->'dailyCapped') AS capped
+      WHERE event_type = 'llm_call' AND created_at >= ${SINCE_QUOTA_RESET}
+        AND jsonb_typeof(metadata->'dailyCapped') = 'array'
     `)
-    slowCache = { at: Date.now(), models: new Set((r.rows as { model: string }[]).map((x) => x.model)) }
+    const rows = r.rows as { model: string; why: string; age: number }[]
+    shared = {
+      at: Date.now(),
+      slow: new Set(rows
+        .filter((x) => x.why === 'slow' && x.age < (isBestEffort(x.model) ? BEST_EFFORT_SLOW_SECONDS : SLOW_WINDOW_SECONDS))
+        .map((x) => x.model)),
+      capped: new Set(rows.filter((x) => x.why === 'capped').map((x) => x.model)),
+    }
   } catch {
     // The log being unreachable must not stop a model call.
-    slowCache = { at: Date.now(), models: slowCache.models }
+    shared = { ...shared, at: Date.now() }
   }
-  return slowCache.models
+  return shared
 }
 
 function dedupe(xs: string[]): string[] {
@@ -179,8 +206,8 @@ export async function modelChain(apiKey: string, preferred?: string): Promise<st
   // is, and either way trying is the only way to find out.
   const candidates = listed.length ? listed : chain
   const now = Date.now()
-  const slow = await recentlySlow()
-  const ready = candidates.filter((m) => (benched.get(m) ?? 0) <= now && !slow.has(m))
+  const { slow, capped } = await sharedState()
+  const ready = candidates.filter((m) => (benched.get(m) ?? 0) <= now && !slow.has(m) && !capped.has(m))
   // Models that timed out recently go last rather than away: if everything
   // is slow, the order they were tried in is as good as any.
   const rest = candidates.filter((m) => !ready.includes(m))
@@ -202,11 +229,17 @@ function msToQuotaReset(now = Date.now()): number {
   return Math.max(MINUTE, (24 * 3600 - elapsed) * 1000)
 }
 
+/** A refusal because the model's requests for the day are used up. Google
+ *  names the quota in the body; a per-minute 429 does not mention a day. */
+export function isDailyCap(failure: { status: number; body?: string }): boolean {
+  return failure.status === 429 && /per\s*day|perday/i.test(failure.body ?? '')
+}
+
 /** Bench a model for as long as this kind of failure tends to last. */
 export function reportModelFailure(model: string, failure: { status: number; body?: string } | 'timeout'): void {
   let ms: number
   if (failure === 'timeout') {
-    ms = 2 * MINUTE
+    ms = isBestEffort(model) ? BEST_EFFORT_SLOW_SECONDS * 1000 : 2 * MINUTE
   } else if (failure.status === 404) {
     // Not available to this key at all. The hourly listing usually catches
     // this first; a model that is listed and still 404s stays out longer.
@@ -214,7 +247,7 @@ export function reportModelFailure(model: string, failure: { status: number; bod
   } else if (failure.status === 429) {
     // A per-day quota is out until the reset; anything else is a per-minute
     // rate and comes back in a minute. Google names which in the body.
-    ms = /per\s*day|perday/i.test(failure.body ?? '') ? msToQuotaReset() : MINUTE
+    ms = isDailyCap(failure) ? msToQuotaReset() : MINUTE
   } else if (failure.status >= 500) {
     ms = 2 * MINUTE
   } else {
