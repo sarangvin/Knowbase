@@ -140,7 +140,8 @@ export async function googleAuthCallback(req: Request, res: Response): Promise<v
 
   const existing = await db.select().from(users).where(eq(users.googleSub, profile.sub)).limit(1)
   let userId: string
-  firePixel(existing[0] ? 'oauth_returning' : 'oauth_new_account')
+  // The owner signing in on a new browser is not marked as ours yet (usage/internal.ts).
+  if (existing[0]?.role !== 'owner') firePixel(existing[0] ? 'oauth_returning' : 'oauth_new_account')
   if (existing[0]) {
     userId = existing[0].id
     await db

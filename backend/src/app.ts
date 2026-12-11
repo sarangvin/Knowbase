@@ -25,6 +25,7 @@ import { tryRouter } from './routes/try.js'
 import { ModelTimeoutError } from './llm/meter.js'
 import { NewAccountBudgetError } from './usage/allowance.js'
 import { trackInstance } from './usage/instances.js'
+import { markInternal } from './usage/internal.js'
 
 const allowedOrigins = (process.env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 
@@ -79,6 +80,7 @@ export function createApp() {
 
   app.use(express.json({ limit: '2mb' })) // notes are small markdown files; 2mb is generous headroom
   app.use(asyncHandler(attachUser))
+  app.use(markInternal)
 
   app.get('/health', (_req, res) => res.json({ ok: true }))
   // Short links (routes/links.ts): the redirect, and creating one.

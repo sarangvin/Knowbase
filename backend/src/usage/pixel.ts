@@ -11,6 +11,7 @@
 import { waitUntil } from '@vercel/functions'
 import { sql } from 'drizzle-orm'
 import { db } from '../db/client.js'
+import { isInternal } from './internal.js'
 
 /** Fired by the server, where the event happens. */
 export const SERVER_PIXELS = [
@@ -67,6 +68,7 @@ export type PixelName = (typeof SERVER_PIXELS)[number] | (typeof CLIENT_PIXELS)[
 const KEEP_DAYS = 30
 
 export function firePixel(name: PixelName): void {
+  if (isInternal()) return
   const p = (async () => {
     await db.execute(sql`
       INSERT INTO pixels (hour, name, count)

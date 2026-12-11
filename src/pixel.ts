@@ -3,6 +3,8 @@
 //
 // sendBeacon rather than fetch because the checkpoints that matter most fire
 // right before a full-page redirect to Google, which cancels a pending fetch.
+import { isInternal } from './internal'
+
 export type ClientPixel =
   | 'landing_view'
   | 'landing_view_signed_in'
@@ -29,6 +31,7 @@ export type ClientPixel =
 
 export function pixel(name: ClientPixel): void {
   try {
+    if (isInternal()) return
     navigator.sendBeacon(`/api/pixel/${name}`)
   } catch {
     // A counter must never break the thing it is counting.

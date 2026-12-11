@@ -9,6 +9,7 @@ import { installApiGate } from './apiGate'
 import { installUpdateCheck } from './appVersion'
 import { rememberRef } from './vault/remoteSource'
 import { captureDeepLink } from './deepLink'
+import { isInternal, markAutomation } from './internal'
 
 // Before anything can call the API — see apiGate.ts.
 installApiGate()
@@ -18,6 +19,9 @@ installUpdateCheck()
 
 // Credit a later sign-up to the reel link that brought them (?ref=yt|ig).
 rememberRef()
+
+// Before the first thing that counts a visit.
+markAutomation()
 
 // An email's "Start reading" / "Continue learning" link names a note.
 captureDeepLink()
@@ -32,6 +36,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
     {/* After captureDeepLink, which takes a reader's own note name out of the
         address, so it is never sent. */}
-    <Analytics />
+    <Analytics beforeSend={(event) => (isInternal() ? null : event)} />
   </StrictMode>,
 )
