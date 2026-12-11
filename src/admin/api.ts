@@ -261,7 +261,7 @@ export interface AdminInstancesResponse {
 }
 
 export interface AdminPixelsResponse {
-  rows: { name: string; last_24h: number; prev_24h: number }[]
+  rows: { name: string; last_24h: number; prev_24h: number; last_7d: number }[]
 }
 
 export function fetchPixels(): Promise<AdminPixelsResponse> {

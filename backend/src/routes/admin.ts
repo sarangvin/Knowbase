@@ -449,16 +449,19 @@ adminRouter.get('/visitors', asyncHandler(async (_req, res) => {
 
 /**
  * Funnel checkpoints (usage/pixel.ts): anonymous per-hour counters, summed
- * over the last 24 hours and the 24 before them for comparison. Hours are
- * whole buckets, so "last 24 hours" is the current hour plus the 23 before it.
+ * over the last 24 hours, the 24 before them for comparison, and the last 7
+ * days. Hours are whole buckets, so "last 24 hours" is the current hour plus
+ * the 23 before it.
  */
 adminRouter.get('/pixels', asyncHandler(async (_req, res) => {
   const rows = (await db.execute(sql`
     SELECT name,
            coalesce(sum(count) FILTER (WHERE hour >  date_trunc('hour', now()) - interval '24 hours'), 0)::int AS last_24h,
-           coalesce(sum(count) FILTER (WHERE hour <= date_trunc('hour', now()) - interval '24 hours'), 0)::int AS prev_24h
+           coalesce(sum(count) FILTER (WHERE hour <= date_trunc('hour', now()) - interval '24 hours'
+                                       AND hour >  date_trunc('hour', now()) - interval '48 hours'), 0)::int AS prev_24h,
+           sum(count)::int AS last_7d
     FROM pixels
-    WHERE hour > date_trunc('hour', now()) - interval '48 hours'
+    WHERE hour > date_trunc('hour', now()) - interval '7 days'
     GROUP BY name
   `)).rows
   res.json({ rows })

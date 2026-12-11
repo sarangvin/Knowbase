@@ -3,6 +3,7 @@
 //
 // sendBeacon rather than fetch because the checkpoints that matter most fire
 // right before a full-page redirect to Google, which cancels a pending fetch.
+import type { HomeSection } from './features/onboarding/homeVisit'
 import { isInternal } from './internal'
 
 export type ClientPixel =
@@ -28,6 +29,11 @@ export type ClientPixel =
   | 'preview_end_view'
   | 'preview_prev_click'
   | 'preview_path_click'
+  | `home_${'left' | 'went'}_${HomeSection}`
+  | 'home_start_empty'
+  | 'home_try_cards'
+  | 'home_try_highlight'
+  | 'home_faq_open'
 
 export function pixel(name: ClientPixel): void {
   try {

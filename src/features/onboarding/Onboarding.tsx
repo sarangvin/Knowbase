@@ -17,6 +17,7 @@ import { randomTopicPlaceholder } from './examples'
 import { CollectionSuggestion } from './CollectionSuggestion'
 import { RabbitSolid, Eye, Cloud, Pencil, ArrowRight, Sparkles, User } from '../../ui/icons'
 import { pixel } from '../../pixel'
+import { homeWentOn } from './homeVisit'
 import { Landing } from './Landing'
 import { TryWriting } from './TryWriting'
 import './onboarding.css'
@@ -59,6 +60,7 @@ export function Onboarding() {
       // and they read it straight away (TryWriting, then LibraryPreview).
       // Signing in comes later, to keep their progress.
       pixel('try_submit')
+      homeWentOn()
       clearPendingTopic()
       // Where the browser can, the Start button grows into the writing
       // screen instead of the page swapping under it.
@@ -144,6 +146,7 @@ export function Onboarding() {
   // to get back in.
   const logIn = () => {
     pixel('login_click')
+    homeWentOn()
     clearPendingTopic()
     loginWithGoogle()
   }

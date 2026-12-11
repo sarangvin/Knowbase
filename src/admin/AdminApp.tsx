@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import {
   fetchUsers,
   fetchSignins,
@@ -553,6 +553,33 @@ const FUNNEL: { name: string; label: string }[] = [
   { name: 'note_completed', label: 'Note finished' },
 ]
 
+/** The homepage's sections, top to bottom. Each visit ends in one of two
+ *  counters for the furthest section it reached, home_left_* or home_went_*
+ *  (features/onboarding/homeVisit.ts), so "got this far" is everyone who
+ *  ended here or further down. */
+const HOME: { key: string; label: string }[] = [
+  { key: 'hero', label: 'Top of the page' },
+  { key: 'how', label: 'How it works' },
+  { key: 'recall', label: 'Reading is not remembering (flashcard, quiz)' },
+  { key: 'streak', label: 'A streak that forgives a busy day' },
+  { key: 'dig', label: 'Highlight a word' },
+  { key: 'compare', label: 'Why not just…' },
+  { key: 'faq', label: 'Questions' },
+  { key: 'end', label: 'Bottom of the page' },
+]
+
+const HOME_PRESSES: { name: string; label: string }[] = [
+  { name: 'try_submit', label: 'Started a topic (any form)' },
+  { name: 'landing_cta_end', label: '…of which from the form at the bottom' },
+  { name: 'home_start_empty', label: 'Pressed Start with nothing typed' },
+  { name: 'landing_chip_click', label: 'Opened a collection from the moving strip' },
+  { name: 'landing_preview_click', label: 'Pressed "read a free note first"' },
+  { name: 'landing_cta_bar', label: 'Pressed the phone\'s bottom Start bar' },
+  { name: 'home_try_cards', label: 'Tried the flashcard or quiz' },
+  { name: 'home_try_highlight', label: 'Tried highlighting a word' },
+  { name: 'home_faq_open', label: 'Opened a question' },
+]
+
 /** Somebody who has not signed in types a topic, reads it, and is asked to
  *  save their progress (onboarding/tryTopic.ts, LibraryPreview.tsx). */
 const VISITOR_FUNNEL: { name: string; label: string }[] = [
@@ -784,6 +811,82 @@ function VisitorsPanel() {
   )
 }
 
+function HomeDropOff({ rows }: { rows: AdminPixelsResponse['rows'] }) {
+  const by = new Map(rows.map((r) => [r.name, r]))
+  const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—')
+  const ends = (span: 'last_24h' | 'last_7d') => {
+    const left = HOME.map((s) => by.get(`home_left_${s.key}`)?.[span] ?? 0)
+    const went = HOME.map((s) => by.get(`home_went_${s.key}`)?.[span] ?? 0)
+    const reached = HOME.map((_, i) => left.slice(i).concat(went.slice(i)).reduce((a, b) => a + b, 0))
+    return { left, went, reached }
+  }
+  const day = ends('last_24h')
+  const week = ends('last_7d')
+  return (
+    <>
+      <h3 className="admin-subhead">Where homepage visits end</h3>
+      <p className="admin-dim">
+        Signed out. Each visit counts once, at the furthest section it reached. Left = closed or switched away
+        from there, as a share of those who got that far. Went on = started a topic, opened a note or logged in.
+        Counting began 11 December 2026.
+      </p>
+      <div className="admin-scroll">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th>Section</th>
+              <th>Got this far (24h)</th>
+              <th>Left here</th>
+              <th>Went on</th>
+              <th>Got this far (7 days)</th>
+              <th>Left here</th>
+              <th>Went on</th>
+            </tr>
+          </thead>
+          <tbody>
+            {HOME.map((s, i) => (
+              <tr key={s.key}>
+                <td>{s.label}</td>
+                {[day, week].map((d, j) => (
+                  <Fragment key={j}>
+                    <td><strong>{d.reached[i]}</strong> <span className="admin-dim">{pct(d.reached[i], d.reached[0])}</span></td>
+                    <td>{d.left[i]} <span className="admin-dim">{pct(d.left[i], d.reached[i])}</span></td>
+                    <td>{d.went[i]}</td>
+                  </Fragment>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="admin-subhead">Pressed on the homepage</h3>
+      <div className="admin-scroll">
+        <table className="admin-table admin-table-compact">
+          <thead>
+            <tr>
+              <th>Button</th>
+              <th>Last 24h</th>
+              <th>Prev 24h</th>
+              <th>7 days</th>
+            </tr>
+          </thead>
+          <tbody>
+            {HOME_PRESSES.map((s) => (
+              <tr key={s.name}>
+                <td title={s.name}>{s.label}</td>
+                <td><strong>{by.get(s.name)?.last_24h ?? 0}</strong></td>
+                <td className="admin-dim">{by.get(s.name)?.prev_24h ?? 0}</td>
+                <td>{by.get(s.name)?.last_7d ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
 function FunnelPanel({ data, loading }: { data: AdminPixelsResponse | null; loading: boolean }) {
   if (loading && !data) return <div className="admin-dim">Loading…</div>
   if (!data) return null
@@ -834,6 +937,8 @@ function FunnelPanel({ data, loading }: { data: AdminPixelsResponse | null; load
           </tbody>
         </table>
       </div>
+
+      <HomeDropOff rows={data.rows} />
 
       <h3 className="admin-subhead">Signed-out reader</h3>
       <div className="admin-scroll">

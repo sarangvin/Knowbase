@@ -61,6 +61,28 @@ export const CLIENT_PIXELS = [
   'preview_end_view',
   'preview_prev_click',
   'preview_path_click',
+  // Where a homepage visit ended: the furthest section reached, and whether
+  // they left from there or went on into the app (src/features/onboarding/homeVisit.ts).
+  'home_left_hero',
+  'home_left_how',
+  'home_left_recall',
+  'home_left_streak',
+  'home_left_dig',
+  'home_left_compare',
+  'home_left_faq',
+  'home_left_end',
+  'home_went_hero',
+  'home_went_how',
+  'home_went_recall',
+  'home_went_streak',
+  'home_went_dig',
+  'home_went_compare',
+  'home_went_faq',
+  'home_went_end',
+  'home_start_empty',
+  'home_try_cards',
+  'home_try_highlight',
+  'home_faq_open',
 ] as const
 
 export type PixelName = (typeof SERVER_PIXELS)[number] | (typeof CLIENT_PIXELS)[number]

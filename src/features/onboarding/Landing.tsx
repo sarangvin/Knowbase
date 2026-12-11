@@ -26,6 +26,7 @@ import { pickShowcase, type Showcase } from './showcase'
 import { HeroScene } from './HeroScene'
 import { fetchLibrarySpaces, type LibrarySpace } from './onboardingApi'
 import { pixel } from '../../pixel'
+import { homePressed, homeWentOn, useHomeVisit } from './homeVisit'
 import { ArrowRight, Check, Eye, Flame, Highlighter, RabbitSolid, RotateCw, Snowflake, Sparkles, X } from '../../ui/icons'
 import './landing.css'
 
@@ -42,6 +43,11 @@ interface Props {
 /** A library collection's free preview: readable without an account. */
 function previewHref(space: string): string {
   return `/?read=${encodeURIComponent(space)}&ref=home`
+}
+
+function openedPreview(from: 'landing_preview_click' | 'landing_chip_click') {
+  pixel(from)
+  homeWentOn()
 }
 
 /** Fade sections in as they arrive. Off for anyone who asked for less motion. */
@@ -148,6 +154,7 @@ function StartForm({ p, where }: { p: Props; where: 'hero' | 'end' }) {
         e.preventDefault()
         if (!p.topic.trim()) {
           setNudge(true)
+          homePressed('home_start_empty')
           document.getElementById(`hp-topic-${where}`)?.focus()
           return
         }
@@ -209,7 +216,10 @@ function RecallMock({ s }: { s: Showcase }) {
       <button
         type="button"
         className={`hp-flip ${flipped ? 'is-flipped' : ''}`}
-        onClick={() => setFlipped((f) => !f)}
+        onClick={() => {
+          setFlipped((f) => !f)
+          homePressed('home_try_cards')
+        }}
         aria-label={flipped ? `Answer: ${s.card.back}. Tap to flip back.` : `Flashcard: ${s.card.front}. Tap to flip.`}
       >
         <span className="hp-flip-inner">
@@ -230,7 +240,10 @@ function RecallMock({ s }: { s: Showcase }) {
         {s.quiz.options.map((o, i) => {
           const state = !answered ? '' : i === s.quiz.right ? 'is-right' : i === picked ? 'is-wrong' : 'is-dim'
           return (
-            <button key={o} type="button" className={`hp-quiz-opt ${state}`} disabled={answered} onClick={() => setPicked(i)}>
+            <button key={o} type="button" className={`hp-quiz-opt ${state}`} disabled={answered} onClick={() => {
+              setPicked(i)
+              homePressed('home_try_cards')
+            }}>
               {o}
               {answered && i === s.quiz.right && <Check width={14} height={14} />}
               {answered && i === picked && i !== s.quiz.right && <X width={14} height={14} />}
@@ -290,6 +303,7 @@ function DigMock({ s }: { s: Showcase }) {
   useEffect(() => setStep('idle'), [s])
   useEffect(() => {
     if (step !== 'writing') return
+    homePressed('home_try_highlight')
     const t = window.setTimeout(() => setStep('done'), 1300)
     return () => clearTimeout(t)
   }, [step])
@@ -437,6 +451,7 @@ export function Landing(p: Props) {
   // One example topic per visit, shared by every picture (showcase.ts).
   const [show] = useState(pickShowcase)
   useReveal(rootRef)
+  useHomeVisit(rootRef)
 
   useEffect(() => {
     let cancelled = false
@@ -489,7 +504,7 @@ export function Landing(p: Props) {
 
       <main>
         {/* ── hero ── */}
-        <section className="hp-hero">
+        <section className="hp-hero" data-home="hero">
           <HeroScene s={show} scroller={rootRef} />
           <div className="hp-wrap hp-hero-grid">
             <div className="hp-hero-copy">
@@ -506,7 +521,7 @@ export function Landing(p: Props) {
               </div>
               <div className="hp-hero-links">
                 {sample && (
-                  <a className="hp-link" href={previewHref(sample)} onClick={() => pixel('landing_preview_click')}>
+                  <a className="hp-link" href={previewHref(sample)} onClick={() => openedPreview('landing_preview_click')}>
                     Or read a free note first <ArrowRight />
                   </a>
                 )}
@@ -526,7 +541,7 @@ export function Landing(p: Props) {
                           href={previewHref(s.name)}
                           tabIndex={i >= chips.length ? -1 : 0}
                           aria-hidden={i >= chips.length}
-                          onClick={() => pixel('landing_chip_click')}
+                          onClick={() => openedPreview('landing_chip_click')}
                         >
                           {s.name}
                           <span>{s.topicCount}</span>
@@ -541,7 +556,7 @@ export function Landing(p: Props) {
         </section>
 
         {/* ── how it works ── */}
-        <section className="hp-section">
+        <section className="hp-section" data-home="how">
           <div className="hp-wrap">
             <h2 className="hp-h2 hp-center hp-reveal">How it works</h2>
             <div className="hp-steps" ref={stepsRef}>
@@ -557,7 +572,7 @@ export function Landing(p: Props) {
         </section>
 
         {/* ── reasons, one at a time ── */}
-        <section className="hp-section hp-feature">
+        <section className="hp-section hp-feature" data-home="recall">
           <div className="hp-wrap hp-feature-grid">
             <div className="hp-feature-copy hp-reveal">
               <span className="hp-kicker">Made to stick</span>
@@ -575,7 +590,7 @@ export function Landing(p: Props) {
           </div>
         </section>
 
-        <section className="hp-section hp-feature hp-feature-flip">
+        <section className="hp-section hp-feature hp-feature-flip" data-home="streak">
           <div className="hp-wrap hp-feature-grid">
             <div className="hp-feature-copy hp-reveal">
               <span className="hp-kicker">A habit, not homework</span>
@@ -593,7 +608,7 @@ export function Landing(p: Props) {
           </div>
         </section>
 
-        <section className="hp-section hp-feature">
+        <section className="hp-section hp-feature" data-home="dig">
           <div className="hp-wrap hp-feature-grid">
             <div className="hp-feature-copy hp-reveal">
               <span className="hp-kicker">Follow your curiosity</span>
@@ -612,7 +627,7 @@ export function Landing(p: Props) {
         </section>
 
         {/* ── why not just... ── */}
-        <section className="hp-section">
+        <section className="hp-section" data-home="compare">
           <div className="hp-wrap">
             <h2 className="hp-h2 hp-center hp-reveal">Why not just…</h2>
             <div className="hp-compare">
@@ -641,12 +656,16 @@ export function Landing(p: Props) {
         </section>
 
         {/* ── questions ── */}
-        <section className="hp-section">
+        <section className="hp-section" data-home="faq">
           <div className="hp-wrap hp-faq-wrap">
             <h2 className="hp-h2 hp-center hp-reveal">Questions</h2>
             <div className="hp-faq">
               {FAQ.map((f) => (
-                <details key={f.q} className="hp-faq-item hp-reveal">
+                <details
+                  key={f.q}
+                  className="hp-faq-item hp-reveal"
+                  onToggle={(e) => e.currentTarget.open && homePressed('home_faq_open')}
+                >
                   <summary>{f.q}</summary>
                   <p>{f.a}</p>
                 </details>
@@ -656,7 +675,7 @@ export function Landing(p: Props) {
         </section>
 
         {/* ── the way in, again ── */}
-        <section className="hp-section hp-final">
+        <section className="hp-section hp-final" data-home="end">
           <div className="hp-wrap hp-final-inner hp-reveal">
             <div className="hp-logo hp-logo-lg">
               <RabbitSolid width={34} height={34} />
@@ -664,7 +683,7 @@ export function Landing(p: Props) {
             <h2 className="hp-h2">Your next rabbit hole is one topic away.</h2>
             <StartForm p={p} where="end" />
             {sample && (
-              <a className="hp-link" href={previewHref(sample)} onClick={() => pixel('landing_preview_click')}>
+              <a className="hp-link" href={previewHref(sample)} onClick={() => openedPreview('landing_preview_click')}>
                 Or read a free note first <ArrowRight />
               </a>
             )}
