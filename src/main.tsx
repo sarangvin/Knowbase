@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Analytics } from '@vercel/analytics/react'
 import './index.css'
 import App from './App.tsx'
 import { applyTextSize, readTextSize } from './features/settings/textSize'
@@ -29,5 +30,8 @@ applyTheme(readTheme())
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    {/* After captureDeepLink, which takes a reader's own note name out of the
+        address, so it is never sent. */}
+    <Analytics />
   </StrictMode>,
 )
