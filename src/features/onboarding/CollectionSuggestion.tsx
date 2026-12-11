@@ -189,10 +189,6 @@ export function CollectionSuggestion({
         </p>
       ) : (
         <>
-          <p className="launcher-hint">
-            Already written by someone else — yours in seconds, with no waiting for it to be
-            drafted.
-          </p>
           <div className="suggestion-card">
             <div className="suggestion-name">{current.name}</div>
             <div className="suggestion-meta">

@@ -222,12 +222,6 @@ function HomeView() {
                 )
               })}
             </div>
-            {archivedCount > 0 && (
-              <p className="home-archived-note">
-                {archivedCount} archived collection{archivedCount === 1 ? '' : 's'} — bring them back
-                in Settings.
-              </p>
-            )}
             {/* Two ways to add a collection, as two separate sections: take one
                 that already exists in the library — ready in seconds — or
                 name a subject nobody has had written yet. */}
@@ -241,7 +235,6 @@ function HomeView() {
               <TopicLauncher
                 hideWhenBlocked
                 title="Start a brand new collection"
-                hint="Name any subject and Rabbithole writes it for you — a separate collection, kept apart from the ones above."
               />
             </div>
           </>

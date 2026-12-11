@@ -451,6 +451,8 @@
 /* ── Topic launcher ──────────────────────────────────────────────────────── */
 .launcher-title { font-size: 17px; font-weight: 650; margin-bottom: 6px; }
 .launcher-hint { color: var(--text-muted); font-size: 13.5px; line-height: 1.55; margin: 0 0 14px; }
+/* With no hint between them, the title keeps the same gap above what follows. */
+.launcher-title + .launcher-row, .launcher-title + .suggestion-card { margin-top: 12px; }
 .launcher-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .launcher-row .ob-topic-input { flex: 1; min-width: 0; }
 .launcher-go { min-width: 0; flex: none; }
