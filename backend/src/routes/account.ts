@@ -24,7 +24,9 @@ accountRouter.use(requireAuth)
  *     alone, other people's spaces were seeded from them, and deleting a
  *     shared corpus from a personal reset would be a surprising blast radius;
  *   • the user row itself, including role and access approval, so they keep
- *     their account and don't have to be re-approved to start again.
+ *     their account and don't have to be re-approved to start again;
+ *   • the plan: users.plan_tier and the subscriptions rows stay, and nothing
+ *     is cancelled at Razorpay. A reset clears notes, not what was paid for.
  *
  * The user id comes from the session and nothing else. There is no parameter
  * by which one account could ask for another's data to be deleted.

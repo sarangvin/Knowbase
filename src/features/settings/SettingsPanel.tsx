@@ -173,7 +173,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
         </p>
         <ul className="confirm-list">
           <li>Every note in your cloud vault is deleted</li>
-          <li>Your account, sign-in and access are kept</li>
+          <li>Your account, sign-in and plan are kept</li>
           <li>Shared notes already in the library are not affected</li>
         </ul>
         <div className="confirm-actions">
@@ -261,10 +261,6 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
         {user && (
           <div className="settings-section">
             <div className="settings-label">Archived collections</div>
-            <p className="settings-dim">
-              Set aside, not deleted. Every note is still here; they just stay off the home
-              screen and out of quizzes and flashcards until you bring them back.
-            </p>
             <button className="ask-btn settings-sync-btn" onClick={() => setArchiveOpen(true)}>
               <Archive width={14} height={14} /> Check archive
               {archived != null && archived.length > 0 && ` (${archived.length})`}
@@ -275,11 +271,6 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
         {user && (
           <div className="settings-section">
             <div className="settings-label">Notifications</div>
-            <p className="settings-dim">
-              A daily nudge to do a lesson, quiz or flashcards, sent 24 hours after you last finished
-              one — and a heads-up when a missed day uses a streak freeze. At most one a day, and
-              they pause if you haven't opened the app in a week. Off unless you turn it on.
-            </p>
             {notify == null ? (
               <p className="settings-dim">Loading…</p>
             ) : !notify.publicKey ? (
@@ -324,7 +315,6 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
               </button>
             ))}
           </div>
-          <p className="settings-dim">Applies to this device only.</p>
         </div>
 
         <div className="settings-section">
@@ -346,9 +336,6 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
               </button>
             ))}
           </div>
-          <p className="settings-dim">
-            {TEXT_SIZES.find((t) => t.id === textSize)?.label}. Applies to this device only.
-          </p>
         </div>
 
         {user && (
@@ -356,7 +343,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
             <div className="settings-label">Reset account</div>
             <p className="settings-dim">
               Deletes every note in your cloud vault and lets you start again with a new
-              topic. Your account, sign-in and access stay as they are.
+              topic. Your account, sign-in and plan stay as they are.
             </p>
             <button className="danger-btn" disabled={resetting} onClick={() => setConfirmOpen(true)}>
               <Trash width={13} height={13} /> {resetting ? 'Erasing…' : 'Reset my account'}

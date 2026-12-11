@@ -164,10 +164,6 @@ export function PlanSection({ user }: { user: RemoteUser }) {
               )
             })}
           </div>
-          <p className="settings-dim">
-            Renews automatically for up to 2 years. Cancel any time and keep the plan until the end of the period you paid for.
-            Payments are handled by Razorpay, by UPI or card.
-          </p>
         </>
       )}
       {message && <p className="settings-dim" role="status">{message}</p>}
