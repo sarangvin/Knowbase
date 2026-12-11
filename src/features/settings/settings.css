@@ -177,7 +177,11 @@
 /* ── Plan ────────────────────────────────────────────────────────────────── */
 .plan-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .plan-now-name { font-size: 15px; font-weight: 600; }
-/* Side by side where there is room, stacked on a phone. */
+/* The cards sit side by side. A phone shows one at a time, picked by a
+   second toggle beside the billing period; the yearly saving moves from that
+   toggle to the price to make room for it. */
+.plan-toggles { display: flex; justify-content: space-between; gap: 8px; }
+.plan-narrow { display: none; }
 .plan-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 12px; margin: 12px 0; }
 .plan-card {
   display: flex;
@@ -195,3 +199,8 @@
 .plan-card li { display: flex; gap: 8px; font-size: 13px; line-height: 1.45; }
 .plan-card li svg { flex: none; margin-top: 3px; color: var(--accent); }
 .plan-card-note { font-size: 13px; color: var(--text-muted); text-align: center; padding: 7px 0; }
+@media (max-width: 560px) {
+  .plan-wide, .plan-card.is-unpicked { display: none; }
+  .text-size.plan-narrow { display: inline-flex; }
+  span.plan-narrow { display: inline; }
+}

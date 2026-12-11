@@ -28,6 +28,9 @@ export function PlanSection({ user }: { user: RemoteUser }) {
   const checkAuth = useVault((s) => s.checkAuth)
   const [sub, setSub] = useState<SubscriptionStatus | null>(null)
   const [interval, setInterval] = useState<Interval>('monthly')
+  // Which card a phone shows, where there is only room for one. Until picked,
+  // the plan they are on, or Pro.
+  const [picked, setPicked] = useState<PaidTier | null>(null)
   const [busy, setBusy] = useState<PaidTier | 'cancel' | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -104,6 +107,7 @@ export function PlanSection({ user }: { user: RemoteUser }) {
   if (!PAYMENTS_ENABLED && tier === 'free') return null
 
   const line = standing(sub)
+  const shown = picked ?? (tier === 'free' ? 'pro' : tier)
   return (
     <div className="settings-section">
       <div className="settings-label">Plan</div>
@@ -122,18 +126,33 @@ export function PlanSection({ user }: { user: RemoteUser }) {
 
       {PAYMENTS_ENABLED && (
         <>
-          <div className="text-size" role="radiogroup" aria-label="Billing period">
-            {(['monthly', 'yearly'] as const).map((i) => (
-              <button
-                key={i}
-                role="radio"
-                aria-checked={interval === i}
-                className={'text-size-opt theme-opt' + (interval === i ? ' is-on' : '')}
-                onClick={() => setInterval(i)}
-              >
-                {i === 'monthly' ? 'Monthly' : 'Yearly, 2 months free'}
-              </button>
-            ))}
+          <div className="plan-toggles">
+            <div className="text-size" role="radiogroup" aria-label="Billing period">
+              {(['monthly', 'yearly'] as const).map((i) => (
+                <button
+                  key={i}
+                  role="radio"
+                  aria-checked={interval === i}
+                  className={'text-size-opt theme-opt' + (interval === i ? ' is-on' : '')}
+                  onClick={() => setInterval(i)}
+                >
+                  {i === 'monthly' ? 'Monthly' : <>Yearly<span className="plan-wide">, 2 months free</span></>}
+                </button>
+              ))}
+            </div>
+            <div className="text-size plan-narrow" role="radiogroup" aria-label="Plan to show">
+              {OFFERS.map((o) => (
+                <button
+                  key={o.tier}
+                  role="radio"
+                  aria-checked={shown === o.tier}
+                  className={'text-size-opt theme-opt' + (shown === o.tier ? ' is-on' : '')}
+                  onClick={() => setPicked(o.tier)}
+                >
+                  {planLabel(o.tier)}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="plan-cards">
             {OFFERS.map((o) => {
@@ -142,11 +161,14 @@ export function PlanSection({ user }: { user: RemoteUser }) {
                 RANK[o.tier] > RANK[tier] ||
                 (paying && o.tier === tier && interval === 'yearly' && sub.interval === 'monthly')
               return (
-                <div key={o.tier} className={'plan-card' + (o.tier === tier ? ' is-current' : '')}>
+                <div key={o.tier} className={'plan-card' + (o.tier === tier ? ' is-current' : '') + (o.tier === shown ? '' : ' is-unpicked')}>
                   <div className="plan-card-name">{planLabel(o.tier)}</div>
                   <div className="plan-card-price">
                     {rupees(o.price[interval])}
-                    <span>{interval === 'monthly' ? ' a month' : ' a year'}</span>
+                    <span>
+                      {interval === 'monthly' ? ' a month' : ' a year'}
+                      {interval === 'yearly' && <span className="plan-narrow">, 2 months free</span>}
+                    </span>
                   </div>
                   <ul>
                     {o.points.map((p) => (
