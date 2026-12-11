@@ -11,6 +11,7 @@ import { useVault } from '../../vault/vaultStore'
 import { splitFrontmatter } from '../../vault/parse'
 import { extractSection } from '../../vault/sections'
 import { MarkdownView } from '../reader/MarkdownView'
+import type { Heat } from '../reader/remarkHeat'
 import { DWELL_MS, holdPlace, unpictured } from '../reader/useNotePicture'
 import { setPendingTopic } from './pendingTopic'
 import { clearReadLink, markPreviewed, previewedTitles } from '../../deepLink'
@@ -34,6 +35,7 @@ interface Preview {
   /** Null when the note at `at` is still being written. */
   title: string | null
   content: string | null
+  heat?: Heat[]
   topics: PathTopic[]
 }
 
@@ -269,7 +271,7 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
           {preview.title && notes != null ? (
             <div className="preview-note" key={at}>
               <h1 className="note-title preview-note-title">{preview.title}</h1>
-              <MarkdownView content={notes} />
+              <MarkdownView content={notes} heat={preview.heat} />
               <div className="preview-next">
                 <div className="preview-next-row">
                   {at > 0 && (

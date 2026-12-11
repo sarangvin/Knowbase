@@ -16,7 +16,7 @@ import { limitsFor, isUnlimited, remainingOf, tierOf, atLeastPro } from '../plan
 import { usageEvents } from '../db/schema.js'
 import { findSources, writeSources, hasSourcesBlock, sourcesCheckedOn } from '../notes/sources.js'
 import { pictureFor } from '../notes/picture.js'
-import { findPhrase, linkPhrase, nameTopic, existingTopic, createTopic, MAX_HIGHLIGHT_WORDS } from '../notes/highlight.js'
+import { findPhrase, linkPhrase, nameTopic, existingTopic, createTopic, recordHighlight, heatFor, MAX_HIGHLIGHT_WORDS } from '../notes/highlight.js'
 import { logUsageEvent } from '../usage/logEvent.js'
 import {
   parseQuestions,
@@ -431,7 +431,13 @@ notesRouter.post('/highlight', asyncHandler(async (req, res) => {
   // reader may have saved My Notes meanwhile.
   const fresh = await loadOwnNote(vaultId, path)
   const freshSpan = fresh ? findPhrase(fresh.content, phrase) : null
-  if (fresh && freshSpan) await writeOwnNote(vaultId, path, linkPhrase(fresh.content, freshSpan, linkTitle))
+  if (fresh && freshSpan) {
+    await writeOwnNote(vaultId, path, linkPhrase(fresh.content, freshSpan, linkTitle))
+    // The link is already saved, so a failed count is not the reader's problem.
+    await recordHighlight(user.id, path, fresh.content, freshSpan).catch((err) =>
+      console.error('[highlight] not counted', err),
+    )
+  }
 
   if (created) {
     void logUsageEvent({
@@ -441,4 +447,15 @@ notesRouter.post('/highlight', asyncHandler(async (req, res) => {
     })
   }
   res.json({ title: linkTitle, path: target, created, remaining: Math.max(0, limit - used - (created ? 1 : 0)) })
+}))
+
+/** The heatmap for one base note: phrases and how hot each is, nothing about
+ *  who made what. */
+notesRouter.get('/heat', asyncHandler(async (req, res) => {
+  const path = noteParam(req.query.path)
+  if (!path) {
+    res.status(400).json({ error: 'path required' })
+    return
+  }
+  res.json({ heat: await heatFor(path) })
 }))

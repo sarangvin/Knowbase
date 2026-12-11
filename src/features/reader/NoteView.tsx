@@ -15,6 +15,7 @@ import { parseQuestions, questionsSection } from './questionsFormat'
 import { extractSection, removeSection } from '../../vault/sections'
 import { FindSources } from './FindSources'
 import { useNotePicture } from './useNotePicture'
+import { useHeat } from './useHeat'
 import { HighlightBar } from '../highlight/HighlightBar'
 import { FinishHint } from './FinishHint'
 import { useHighlight } from '../highlight/highlightStore'
@@ -111,6 +112,8 @@ export function NoteView({ path, heading }: { path: string; heading?: string }) 
     }
   })
   useNotePicture(note?.path, mode !== 'edit', scrollRef)
+  const cloud = useVault((s) => s.source instanceof RemoteVaultSource)
+  const heat = useHeat(path, cloud && isTopic)
 
   // On a phone the note is the top card of the deck: throw it right for more
   // like this, left for not, and the note Next Up would pick is revealed
@@ -252,7 +255,7 @@ export function NoteView({ path, heading }: { path: string; heading?: string }) 
     // An empty slice still renders a <MarkdownView>, which is harmless, but
     // skipping it keeps the DOM honest about what the note contains.
     if (ins.start > cursor) {
-      blocks.push(<MarkdownView key={`md${i}`} content={body.slice(cursor, ins.start)} notePath={note.path} />)
+      blocks.push(<MarkdownView key={`md${i}`} content={body.slice(cursor, ins.start)} notePath={note.path} heat={ai && cursor <= ai.contentStart && ins.start >= ai.contentEnd ? heat : undefined} />)
     }
     blocks.push(<Fragment key={`c${i}`}>{ins.node}</Fragment>)
     cursor = Math.max(cursor, ins.end)

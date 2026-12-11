@@ -27,6 +27,7 @@ import { topicPath } from '../vault/firstNote.js'
 import { allIcons } from '../vault/topicIcons.js'
 import { pendingTitlesFor, visitorKey } from '../onboarding/tryTopic.js'
 import { pictureFor } from '../notes/picture.js'
+import { heatFor } from '../notes/highlight.js'
 import { ANON_LIMITS } from '../plans.js'
 import { ipOf } from './try.js'
 import { frontmatterValue } from '../vault/frontmatter.js'
@@ -70,6 +71,7 @@ vaultsRouter.get('/library/preview', asyncHandler(async (req, res) => {
     at,
     title: note?.title ?? null,
     content: note?.content ?? null,
+    heat: note ? await heatFor(note.path) : [],
     topicCount: path.length + pending.length,
     // The whole path in study order, titles and briefs only; the bodies come
     // one at a time.

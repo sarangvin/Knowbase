@@ -26,6 +26,8 @@ interface Store {
   made: Result | null
   /** Set when the day's allowance is spent on a free account. */
   upsell: boolean
+  /** Goes up with each link made, so the note's heatmap is fetched again. */
+  count: number
   toggle: (notePath: string) => void
   capture: (text: string) => void
   dismiss: () => void
@@ -38,6 +40,7 @@ export const useHighlight = create<Store>((set, get) => ({
   message: null,
   made: null,
   upsell: false,
+  count: 0,
 
   toggle: (notePath) => {
     const { active, busy, selection } = get()
@@ -71,7 +74,7 @@ export const useHighlight = create<Store>((set, get) => ({
         // The note now has the link in it, and a new note exists to draft.
         await useVault.getState().refreshVault()
         if (data.created) announceServerWork()
-        set({ busy: false, active: false, selection: '', made: data as Result, message: null })
+        set({ busy: false, active: false, selection: '', made: data as Result, message: null, count: get().count + 1 })
       } catch (e) {
         set({ busy: false, message: e instanceof Error ? e.message : String(e) })
       }

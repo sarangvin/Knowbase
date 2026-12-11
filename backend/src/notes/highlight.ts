@@ -10,13 +10,14 @@
 // Aversion", with a summary of what to cover). If that call fails the phrase
 // itself becomes the title, so a model having a bad afternoon never costs the
 // reader the link.
-import { and, eq, like } from 'drizzle-orm'
+import { and, eq, like, sql } from 'drizzle-orm'
 import { db } from '../db/client.js'
-import { notes } from '../db/schema.js'
+import { highlights, notes } from '../db/schema.js'
 import { meteredGeminiCall } from '../llm/meter.js'
 import { buildTopicNote, sanitizeSegment } from '../onboarding/notePlan.js'
 import { enqueueDrafts } from '../onboarding/queue.js'
-import { SPACE_ROOT } from '../vault/spaces.js'
+import { SPACE_ROOT, getGlobalVaultId } from '../vault/spaces.js'
+import { loadOwnNote } from './questions.js'
 import { contextOfNote } from './study.js'
 
 export const MAX_HIGHLIGHT_WORDS = 12
@@ -66,10 +67,14 @@ export function findPhrase(raw: string, phrase: string): { start: number; end: n
   return { start, end }
 }
 
+function shownWords(raw: string, span: { start: number; end: number }): string {
+  return raw.slice(span.start, span.end).replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim()
+}
+
 /** Replace the span with a link to `title`, shown as the words the reader
  *  picked. Emphasis inside the span is dropped: a link cannot hold it. */
 export function linkPhrase(raw: string, span: { start: number; end: number }, title: string): string {
-  const shown = raw.slice(span.start, span.end).replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim()
+  const shown = shownWords(raw, span)
   const link = shown.toLowerCase() === title.toLowerCase() ? `[[${title}]]` : `[[${title}|${shown}]]`
   return raw.slice(0, span.start) + link + raw.slice(span.end)
 }
@@ -178,4 +183,42 @@ export async function createTopic(o: {
     },
   ])
   return path
+}
+
+// ── the heatmap on the base note ─────────────────────────────────────────
+
+/** Count these words for the base note's heatmap, once per reader. */
+export async function recordHighlight(
+  userId: string,
+  path: string,
+  raw: string,
+  span: { start: number; end: number },
+): Promise<void> {
+  await db
+    .insert(highlights)
+    .values({ userId, notePath: path, phrase: shownWords(raw, span).toLowerCase() })
+    .onConflictDoNothing()
+}
+
+/**
+ * How hot each phrase in a base note is: the number of readers who made a
+ * note from it, over the number for the note's most used phrase. So 1 is the
+ * most used, and half as many readers is 0.5.
+ *
+ * Only words that are in the library's own text are returned. A reader can
+ * edit their copy and highlight what they typed, and that is not for others.
+ */
+export async function heatFor(path: string): Promise<{ phrase: string; heat: number }[]> {
+  const rows = await db
+    .select({ phrase: highlights.phrase, n: sql<number>`count(*)::int` })
+    .from(highlights)
+    .where(eq(highlights.notePath, path))
+    .groupBy(highlights.phrase)
+  if (!rows.length) return []
+  const libraryId = await getGlobalVaultId()
+  const base = libraryId ? await loadOwnNote(libraryId, path) : null
+  if (!base) return []
+  const shared = rows.filter((r) => findPhrase(base.content, r.phrase))
+  const max = Math.max(...shared.map((r) => r.n))
+  return shared.map((r) => ({ phrase: r.phrase, heat: r.n / max }))
 }

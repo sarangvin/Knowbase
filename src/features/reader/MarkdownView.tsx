@@ -2,6 +2,7 @@ import { useEffect, useState, isValidElement, type CSSProperties, type ReactNode
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkWikiLink } from './remarkWikiLink'
+import { remarkHeat, type Heat } from './remarkHeat'
 import { getBlockRenderer } from './blockRenderers'
 import { useVault } from '../../vault/vaultStore'
 import { slugify } from '../../vault/parse'
@@ -129,12 +130,14 @@ interface MarkdownProps {
   depth?: number
   /** Path of the note this content belongs to (used by dashboard block renderers). */
   notePath?: string
+  /** Words readers have made notes from, to colour by how many did. */
+  heat?: Heat[]
 }
 
-export function Markdown({ content, depth = 0, notePath = '' }: MarkdownProps) {
+export function Markdown({ content, depth = 0, notePath = '', heat }: MarkdownProps) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkWikiLink]}
+      remarkPlugins={[remarkGfm, remarkWikiLink, [remarkHeat, heat]]}
       urlTransform={(url) => url}
       components={{
         a({ href, children }) {
@@ -208,10 +211,10 @@ function textOf(children: ReactNode): string {
 }
 
 /** Top-level rendered note body with the `.markdown-rendered` container. */
-export function MarkdownView({ content, notePath }: { content: string; notePath?: string }) {
+export function MarkdownView({ content, notePath, heat }: { content: string; notePath?: string; heat?: Heat[] }) {
   return (
     <div className="markdown-rendered">
-      <Markdown content={content} notePath={notePath} />
+      <Markdown content={content} notePath={notePath} heat={heat} />
     </div>
   )
 }

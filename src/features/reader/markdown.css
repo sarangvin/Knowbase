@@ -136,6 +136,12 @@
 .internal-link:hover { color: var(--link-hover); text-decoration: none; border-bottom-color: var(--link-hover); }
 .internal-link.is-unresolved { color: var(--text-error); opacity: 0.8; }
 
+/* Words readers have made notes from (remarkHeat.ts): --heat runs from just
+   above 0% to 100%, text colour to full orange. The reader's own are links as
+   well, and underlined so they can be told apart from the rest. */
+.heat { color: color-mix(in srgb, var(--accent) var(--heat), var(--text-normal)); }
+.internal-link:has(.heat) { border-bottom-color: var(--accent-line); }
+
 /* Transcluded note embeds */
 .note-embed {
   border: 1px solid var(--border-strong);

@@ -465,6 +465,22 @@ export const customQuestions = pgTable(
   (t) => [index('custom_questions_user_space_day_idx').on(t.userId, t.space, t.day)],
 )
 
+/** Words a reader turned into a note (notes/highlight.ts): one row per reader
+ *  per phrase per note. Read only as counts across everyone, for the heatmap
+ *  on the base note. */
+export const highlights = pgTable(
+  'highlights',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    notePath: text('note_path').notNull(),
+    /** As written in the note, lower case, emphasis markers dropped. */
+    phrase: text('phrase').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('highlights_path_phrase_user_unique').on(t.notePath, t.phrase, t.userId)],
+)
+
 /** One row per collection a user starts.
  *
  *  The rate-limit ledger for "how many new collections today". Kept even

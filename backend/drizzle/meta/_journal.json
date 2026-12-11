@@ -239,6 +239,13 @@
       "when": 1796995200000,
       "tag": "0033_subscription_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0034_highlights",
+      "breakpoints": true
     }
   ]
 }
