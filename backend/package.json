@@ -33,6 +33,7 @@
     "@types/nodemailer": "^6.4.24",
     "@types/pg": "^8.11.10",
     "@types/web-push": "^3.6.4",
+    "@vercel/blob": "^2.9.0",
     "drizzle-kit": "^0.31.6",
     "esbuild": "^0.28.2",
     "tsx": "^4.19.2",

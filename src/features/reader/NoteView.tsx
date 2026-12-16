@@ -14,7 +14,8 @@ import { Questions } from './Questions'
 import { parseQuestions, questionsSection } from './questionsFormat'
 import { extractSection, removeSection } from '../../vault/sections'
 import { FindSources } from './FindSources'
-import { useNotePicture } from './useNotePicture'
+import { nextAfter, useNotePicture } from './useNotePicture'
+import { ListenButton } from './ListenButton'
 import { useHeat } from './useHeat'
 import { HighlightBar } from '../highlight/HighlightBar'
 import { FinishHint } from './FinishHint'
@@ -249,13 +250,14 @@ export function NoteView({ path, heading }: { path: string; heading?: string }) 
   }
   inserts.sort((a, b) => a.start - b.start)
 
+  const listen = ownCloud && isTopic ? <ListenButton path={path} next={() => nextAfter(path)} /> : undefined
   const blocks: ReactNode[] = []
   let cursor = 0
   inserts.forEach((ins, i) => {
     // An empty slice still renders a <MarkdownView>, which is harmless, but
     // skipping it keeps the DOM honest about what the note contains.
     if (ins.start > cursor) {
-      blocks.push(<MarkdownView key={`md${i}`} content={body.slice(cursor, ins.start)} notePath={note.path} heat={ai && cursor <= ai.contentStart && ins.start >= ai.contentEnd ? heat : undefined} />)
+      blocks.push(<MarkdownView key={`md${i}`} content={body.slice(cursor, ins.start)} notePath={note.path} {...(ai && cursor <= ai.contentStart && ins.start >= ai.contentEnd ? { heat, beside: listen } : {})} />)
     }
     blocks.push(<Fragment key={`c${i}`}>{ins.node}</Fragment>)
     cursor = Math.max(cursor, ins.end)

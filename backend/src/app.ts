@@ -22,6 +22,7 @@ import { accountRouter } from './routes/account.js'
 import { notificationsRouter } from './routes/notifications.js'
 import { bootstrapRouter } from './routes/bootstrap.js'
 import { tryRouter } from './routes/try.js'
+import { voiceRouter } from './routes/voice.js'
 import { ModelTimeoutError } from './llm/meter.js'
 import { NewAccountBudgetError } from './usage/allowance.js'
 import { trackInstance } from './usage/instances.js'
@@ -105,6 +106,8 @@ export function createApp() {
   app.use('/api/quiz', quizRouter)
   app.use('/api/flashcards', flashcardsRouter)
   app.use('/api/notes', notesRouter)
+  // Visitors can listen too, see routes/voice.ts.
+  app.use('/api/voice', voiceRouter)
   // Unauthenticated by design — guarded by CRON_SECRET, see routes/cron.ts.
   app.use('/api/cron', cronRouter)
 

@@ -76,7 +76,7 @@ vaultsRouter.get('/library/preview', asyncHandler(async (req, res) => {
     // The whole path in study order, titles and briefs only; the bodies come
     // one at a time.
     topics: [
-      ...path.map((t) => ({ title: t.title, needs: t.needs, brief: frontmatterValue(t.content, 'brief')?.replace(/^"|"$/g, '') || null, pending: false })),
+      ...path.map((t) => ({ path: t.path, title: t.title, needs: t.needs, brief: frontmatterValue(t.content, 'brief')?.replace(/^"|"$/g, '') || null, pending: false })),
       ...pending.map((title) => ({ title, needs: [] as string[], brief: null, pending: true })),
     ],
   })

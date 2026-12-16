@@ -159,3 +159,47 @@
 .note-embed-body { padding: 4px 14px; font-size: 0.95em; }
 
 .text-faint { color: var(--text-faint); }
+
+/* ── Listen (ListenButton.tsx) ─────────────────────────────────────────── */
+.markdown-rendered h2.has-beside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+/* Beside the heading only the button has to fit; the words wrap under it. */
+.has-beside .listen { display: contents; }
+.has-beside .listen-note { font-family: var(--font-ui); font-size: 13px; line-height: 1.35; }
+.listen-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.15s, transform 0.1s;
+}
+/* A finger's width, whatever the pill's height. */
+.listen-btn::after { content: ''; position: absolute; inset: -7px -4px; }
+.listen-btn:hover { background: var(--accent-glow); }
+.listen-btn:active { transform: scale(0.96); }
+.listen-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.listen-btn.is-waiting { background: var(--bg-elevated); color: var(--text-muted); }
+.listen-note { color: var(--text-muted); font-weight: 400; }
+.preview-listen { margin: 10px 0 2px; }
+.preview-listen:empty { display: none; }

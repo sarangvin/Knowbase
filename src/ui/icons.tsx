@@ -24,6 +24,15 @@ export const FileText = (p: P) => (
     <path d="M14 2v6h6M9 13h6M9 17h4" />
   </svg>
 )
+export const Sound = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M11 5 6 9H3v6h3l5 4z" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+  </svg>
+)
+export const Pause = (p: P) => (
+  <svg {...base(p)} fill="currentColor" stroke="none"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+)
 export const Hash = (p: P) => (
   <svg {...base(p)}><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" /></svg>
 )

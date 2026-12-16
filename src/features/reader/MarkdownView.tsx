@@ -132,9 +132,11 @@ interface MarkdownProps {
   notePath?: string
   /** Words readers have made notes from, to colour by how many did. */
   heat?: Heat[]
+  /** Drawn beside the Description heading. */
+  beside?: ReactNode
 }
 
-export function Markdown({ content, depth = 0, notePath = '', heat }: MarkdownProps) {
+export function Markdown({ content, depth = 0, notePath = '', heat, beside }: MarkdownProps) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm, remarkWikiLink, [remarkHeat, heat]]}
@@ -191,7 +193,13 @@ export function Markdown({ content, depth = 0, notePath = '', heat }: MarkdownPr
         // stored name so [[Note#AI Notes]] links still land here.
         h2: (p) => {
           const text = textOf(p.children)
-          return <h2 id={slugify(text)}>{text.trim() === 'AI Notes' ? 'Description' : p.children}</h2>
+          const description = text.trim() === 'AI Notes'
+          return (
+            <h2 id={slugify(text)} className={description && beside ? 'has-beside' : undefined}>
+              {description ? 'Description' : p.children}
+              {description && beside}
+            </h2>
+          )
         },
         h3: (p) => <h3 id={slugify(textOf(p.children))}>{p.children}</h3>,
         h4: (p) => <h4 id={slugify(textOf(p.children))}>{p.children}</h4>,
@@ -211,10 +219,10 @@ function textOf(children: ReactNode): string {
 }
 
 /** Top-level rendered note body with the `.markdown-rendered` container. */
-export function MarkdownView({ content, notePath, heat }: { content: string; notePath?: string; heat?: Heat[] }) {
+export function MarkdownView({ content, notePath, heat, beside }: { content: string; notePath?: string; heat?: Heat[]; beside?: ReactNode }) {
   return (
     <div className="markdown-rendered">
-      <Markdown content={content} notePath={notePath} heat={heat} />
+      <Markdown content={content} notePath={notePath} heat={heat} beside={beside} />
     </div>
   )
 }

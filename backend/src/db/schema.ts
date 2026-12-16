@@ -646,3 +646,34 @@ export const imageSearches = pgTable(
     index('image_searches_created_idx').on(t.createdAt),
   ],
 )
+
+/**
+ * One row per library note somebody asked to hear (voice/voiceovers.ts): the
+ * queue the owner's laptop works through (voice/worker.ts), and where each
+ * finished recording is. The audio itself is in Vercel Blob.
+ */
+export const voiceovers = pgTable(
+  'voiceovers',
+  {
+    /** The library note's path. */
+    path: text('path').primaryKey(),
+    /** What is read out, as it was when asked for. */
+    script: text('script').notNull(),
+    /** 'queued', 'rendering', 'ready' or 'failed'. */
+    status: text('status').notNull().default('queued'),
+    /** Somebody pressed play on this one. False: only lined up as the next
+     *  note after one that was asked for, so it waits behind those. */
+    asked: boolean('asked').notNull(),
+    /** Who queued it, for the limits: a user id, or a visitor hash. */
+    asker: text('asker').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    error: text('error'),
+    url: text('url'),
+    seconds: integer('seconds'),
+    bytes: integer('bytes'),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+  },
+  (t) => [index('voiceovers_status_idx').on(t.status, t.queuedAt), index('voiceovers_asker_idx').on(t.asker, t.queuedAt)],
+)

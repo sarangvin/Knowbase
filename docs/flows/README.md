@@ -38,6 +38,7 @@ a description of the whole path, which is what these sheets are.
 | Flashcards — ten cards a day, weighted by what has not stuck | [flashcards.md](flashcards.md) |
 | Questions — answering a note's questions, and asking your own | [questions.md](questions.md) |
 | Pictures — finding one for a note when it is opened | [pictures.md](pictures.md) |
+| Listening — a note read out in the owner's voice, recorded on a laptop | [voice.md](voice.md) |
 
 ## Plans and limits
 

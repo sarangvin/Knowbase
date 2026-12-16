@@ -11,6 +11,7 @@ import { useVault } from '../../vault/vaultStore'
 import { splitFrontmatter } from '../../vault/parse'
 import { extractSection } from '../../vault/sections'
 import { MarkdownView } from '../reader/MarkdownView'
+import { ListenButton } from '../reader/ListenButton'
 import type { Heat } from '../reader/remarkHeat'
 import { DWELL_MS, holdPlace, unpictured } from '../reader/useNotePicture'
 import { setPendingTopic } from './pendingTopic'
@@ -22,6 +23,9 @@ import '../reader/noteview.css'
 import './onboarding.css'
 
 interface PathTopic {
+  /** The library note, once written. Missing from answers cached before this
+   *  was sent. */
+  path?: string
   title: string
   needs: string[]
   brief: string | null
@@ -271,6 +275,11 @@ export function LibraryPreview({ space, onLeave }: { space: string; onLeave: () 
           {preview.title && notes != null ? (
             <div className="preview-note" key={at}>
               <h1 className="note-title preview-note-title">{preview.title}</h1>
+              {topics[at]?.path && (
+                <div className="preview-listen">
+                  <ListenButton path={topics[at].path} next={() => next?.path} />
+                </div>
+              )}
               <MarkdownView content={notes} heat={preview.heat} />
               <div className="preview-next">
                 <div className="preview-next-row">

@@ -44,7 +44,7 @@ export function unpictured(raw: string, frontmatter: Record<string, unknown>): b
 /** The topic Next Up would open after this one. Worked out here because the
  *  finish control only does so on a phone, where the next note shows under
  *  the one being swiped. */
-function nextAfter(path: string): string | undefined {
+export function nextAfter(path: string): string | undefined {
   const { index } = useVault.getState()
   const space = spaceOfPath(path)
   if (!index || !space) return undefined
