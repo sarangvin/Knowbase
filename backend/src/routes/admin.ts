@@ -367,6 +367,39 @@ adminRouter.get('/completions', asyncHandler(async (_req, res) => {
   res.json({ rows, byUser })
 }))
 
+/** Who listens to notes (voice/log.ts): the last 7 days summed, and the last
+ *  200 plays and requests. Our own are listed but left out of the sums. */
+adminRouter.get('/listening', asyncHandler(async (_req, res) => {
+  const [week] = (await db.execute(sql`
+    SELECT count(*) FILTER (WHERE l.action = 'play')::int                          AS plays,
+           count(DISTINCT coalesce(l.user_id::text, l.visitor)) FILTER (WHERE l.action = 'play')::int AS listeners,
+           count(DISTINCT l.user_id) FILTER (WHERE l.action = 'play')::int         AS signed_in,
+           count(*) FILTER (WHERE l.action = 'request')::int                       AS requests,
+           coalesce(sum(l.seconds), 0)::int                                        AS seconds,
+           round(100 * avg(l.seconds::numeric / nullif(v.seconds, 0)) FILTER (WHERE l.action = 'play'))::int AS heard_pct
+    FROM voice_log l
+    LEFT JOIN voiceovers v ON v.path = l.path
+    WHERE NOT l.internal AND l.created_at > now() - interval '7 days'
+  `)).rows
+  const [recordings] = (await db.execute(sql`
+    SELECT count(*) FILTER (WHERE status = 'ready')::int                    AS ready,
+           count(*) FILTER (WHERE status IN ('queued', 'rendering'))::int   AS waiting,
+           count(*) FILTER (WHERE status = 'failed')::int                   AS failed,
+           coalesce(sum(bytes), 0)::float8                                  AS bytes
+    FROM voiceovers
+  `)).rows
+  const rows = (await db.execute(sql`
+    SELECT l.id, l.created_at, l.path, l.action, l.seconds, l.internal,
+           u.email, left(l.visitor, 8) AS visitor, v.seconds AS total, v.status
+    FROM voice_log l
+    LEFT JOIN users u ON u.id = l.user_id
+    LEFT JOIN voiceovers v ON v.path = l.path
+    ORDER BY l.created_at DESC
+    LIMIT 200
+  `)).rows
+  res.json({ week, recordings, rows })
+}))
+
 async function anonCallsToday(): Promise<number> {
   const r = (await db.execute(sql`
     SELECT coalesce(sum(model_calls), 0)::int AS n FROM anon_tries WHERE created_at >= ${SINCE_QUOTA_RESET}

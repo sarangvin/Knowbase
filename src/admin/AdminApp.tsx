@@ -30,10 +30,12 @@ import {
   fetchRetention,
   fetchVisitors,
   type AdminVisitorsResponse,
+  fetchListening,
+  type AdminListeningResponse,
 } from './api'
 import './admin.css'
 
-type Tab = 'users' | 'signins' | 'spaces' | 'usage' | 'queue' | 'completions' | 'instances' | 'funnel' | 'retention' | 'visitors'
+type Tab = 'users' | 'signins' | 'spaces' | 'usage' | 'queue' | 'completions' | 'instances' | 'funnel' | 'retention' | 'visitors' | 'listening'
 
 const USER_COLUMNS: { key: UserSortKey; label: string }[] = [
   { key: 'email', label: 'Email' },
@@ -706,6 +708,86 @@ function RetentionPanel() {
   )
 }
 
+function ListeningPanel() {
+  const [data, setData] = useState<AdminListeningResponse | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    fetchListening().then(setData).catch((e: unknown) => setErr(String(e)))
+  }, [])
+  if (err) return <div className="admin-error">{err}</div>
+  if (!data) return <div className="admin-dim">Loading…</div>
+  const { week, recordings } = data
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  const noteOf = (path: string) => {
+    const [, space, , ...rest] = path.split('/')
+    return { space, title: (rest[rest.length - 1] ?? '').replace(/\.md$/, '') }
+  }
+  return (
+    <>
+      <p className="admin-dim">
+        Who listens to notes. Your own listening is listed as "you" and left out of the totals. Visitor = first 8
+        characters of a keyed hash of the IP. Kept for 90 days.
+      </p>
+      <div className="admin-scroll">
+        <table className="admin-table admin-table-compact">
+          <tbody>
+            <tr>
+              <td>Listeners, last 7 days</td>
+              <td><strong>{week.listeners}</strong> ({week.signed_in} signed in)</td>
+            </tr>
+            <tr>
+              <td>Plays / requests for a recording</td>
+              <td><strong>{week.plays}</strong> / {week.requests}</td>
+            </tr>
+            <tr>
+              <td>Time listened / average share of a recording heard</td>
+              <td>{clock(week.seconds)} / {week.heard_pct == null ? '—' : `${week.heard_pct}%`}</td>
+            </tr>
+            <tr>
+              <td>Recordings ready / waiting / failed</td>
+              <td>
+                {recordings.ready} / {recordings.waiting} / {recordings.failed}
+                <span className="admin-dim"> — {Math.round(recordings.bytes / 1e6)} MB of 900</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="admin-subhead">Last 200</h3>
+      <div className="admin-scroll">
+        <table className="admin-table">
+          <thead>
+            <tr><th>When</th><th>Who</th><th>Note</th><th>Collection</th><th>Did</th><th>Heard</th></tr>
+          </thead>
+          <tbody>
+            {data.rows.length === 0 && (
+              <tr><td colSpan={6} className="admin-dim">Nobody yet.</td></tr>
+            )}
+            {data.rows.map((r) => (
+              <tr key={r.id}>
+                <td>{new Date(r.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                <td>
+                  {r.email ?? <span className="admin-dim">visitor {r.visitor}</span>}
+                  {r.internal && <span className="admin-dim"> (you)</span>}
+                </td>
+                <td>{noteOf(r.path).title}</td>
+                <td>{noteOf(r.path).space}</td>
+                <td>{r.action === 'play' ? 'Played' : `Asked for it${r.status === 'ready' ? ', since recorded' : r.status ? `, ${r.status}` : ''}`}</td>
+                <td>
+                  {r.action === 'play'
+                    ? `${clock(r.seconds)}${r.total ? ` of ${clock(r.total)} (${Math.min(100, Math.round((r.seconds / r.total) * 100))}%)` : ''}`
+                    : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
 function VisitorsPanel() {
   const [data, setData] = useState<AdminVisitorsResponse | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -1050,7 +1132,7 @@ export function AdminApp() {
     setLoading(true)
     setError(null)
     const request =
-      tab === 'retention' || tab === 'visitors'
+      tab === 'retention' || tab === 'visitors' || tab === 'listening'
         ? Promise.resolve() // these panels load their own data
         : tab === 'users'
         ? fetchUsers(page, userSort).then((data) => {
@@ -1310,6 +1392,14 @@ export function AdminApp() {
         </button>
         <button
           role="tab"
+          aria-selected={tab === 'listening'}
+          className={`admin-tab${tab === 'listening' ? ' admin-tab-active' : ''}`}
+          onClick={() => setTab('listening')}
+        >
+          Listening
+        </button>
+        <button
+          role="tab"
           aria-selected={tab === 'retention'}
           className={`admin-tab${tab === 'retention' ? ' admin-tab-active' : ''}`}
           onClick={() => setTab('retention')}
@@ -1324,6 +1414,8 @@ export function AdminApp() {
         <RetentionPanel />
       ) : tab === 'visitors' ? (
         <VisitorsPanel />
+      ) : tab === 'listening' ? (
+        <ListeningPanel />
       ) : tab === 'funnel' ? (
         <FunnelPanel data={pixels} loading={loading} />
       ) : tab === 'instances' ? (

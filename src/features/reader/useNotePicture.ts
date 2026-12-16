@@ -41,14 +41,13 @@ export function unpictured(raw: string, frontmatter: Record<string, unknown>): b
   return !frontmatter.pending && !frontmatter.image_checked && !HAS_IMAGE.test(raw)
 }
 
-/** The topic Next Up would open after this one. Worked out here because the
- *  finish control only does so on a phone, where the next note shows under
- *  the one being swiped. */
+/** The topic Next Up would open after this one: where finishing it goes
+ *  (useFinishNote.ts), leaving out notes to review again. */
 export function nextAfter(path: string): string | undefined {
   const { index } = useVault.getState()
   const space = spaceOfPath(path)
   if (!index || !space) return undefined
-  return computeNextUp(index, space).ranked.find((t) => t.path !== path && !t.pending)?.path
+  return computeNextUp(index, space, path).ranked.find((t) => !t.pending)?.path
 }
 
 const isTopic = (path: string) => /^Automated Graph\/[^/]+\/Topics\//.test(path)

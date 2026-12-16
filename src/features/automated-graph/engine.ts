@@ -197,7 +197,9 @@ export interface NextUpResult {
   review: ReviewTopic[]
 }
 
-export function computeNextUp(index: VaultIndex, space: string): NextUpResult {
+/** `after` answers "and once they have finished this note?": it counts as
+ *  read, so what it unlocks is in the running, and it is not offered itself. */
+export function computeNextUp(index: VaultIndex, space: string, after?: string): NextUpResult {
   const cfg = configOf(index, space)
   const topics = topicsOfSpace(index, space)
   const frontier = topics.filter((p) => p.frontmatter.status === 'frontier')
@@ -209,7 +211,7 @@ export function computeNextUp(index: VaultIndex, space: string): NextUpResult {
   // covered. Having read the groundwork is the real precondition for being
   // allowed to read on; how well it stuck is what the review list is for.
   const isReady = (p: Note) =>
-    prereqPaths(p, index).every((path) => isReviewed(index, path))
+    prereqPaths(p, index).every((path) => path === after || isReviewed(index, path))
   const unlockCount = (p: Note) =>
     frontier.filter((f) => prereqPaths(f, index).includes(p.path)).length
 
@@ -220,7 +222,7 @@ export function computeNextUp(index: VaultIndex, space: string): NextUpResult {
   // review list is ordered by; mixing the two put a topic you had taken to
   // 4/5 at the top of "what to learn next" on its score alone, where it
   // outranked everything indefinitely.
-  const unopened = frontier.filter(isReady).filter((p) => !lastReviewedDay(p.frontmatter))
+  const unopened = frontier.filter(isReady).filter((p) => p.path !== after && !lastReviewedDay(p.frontmatter))
 
   const ranked: RankedTopic[] = unopened
     .map((p) => {

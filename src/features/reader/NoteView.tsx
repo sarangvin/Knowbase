@@ -104,7 +104,7 @@ export function NoteView({ path, heading }: { path: string; heading?: string }) 
     if (ownCloud && note) logNoteOpen(path)
   }, [ownCloud, path, note != null])
 
-  const finisher = useFinishNote(note, touch, () => {
+  const finisher = useFinishNote(note, () => {
     trackScroll()
     return {
       msOnNote: Date.now() - openedAt.current,

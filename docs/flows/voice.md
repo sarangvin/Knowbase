@@ -17,7 +17,9 @@
      transcribed and compared with its text (`check.py`), and recorded again
      if it does not match. Then one `.m4a`, to Vercel Blob.
 3. **Writes.** `voiceovers`, one row per library note: the text read, the
-   status, the address. The audio is in Blob under `voice/`.
+   status, the address. The audio is in Blob under `voice/`. `voice_log`
+   (`backend/src/voice/log.ts`): who played what and how far they got, and who
+   asked for a recording. Shown in the admin Listening tab, kept 90 days.
 4. **Limits** (`voiceovers.ts`, `worker.ts`). Twenty recordings queued per
    reader in 24 hours, forty waiting at once, 900 MB stored in all: going over
    Vercel's free 1 GB blocks every recording for thirty days.

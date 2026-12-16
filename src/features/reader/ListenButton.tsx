@@ -29,14 +29,40 @@ const { setState, getState } = useListen
 
 const POLL_MS = 20_000
 
+/** The play being logged (backend/src/voice/log.ts): started when a note is
+ *  put in the player, and reported again as it pauses, ends or is left. */
+let play: { id: string; path: string; sent: number; ended?: boolean } | null = null
+function report(): void {
+  if (!play || !audio) return
+  const seconds = audio.ended ? Math.ceil(audio.duration || 0) : Math.floor(audio.currentTime)
+  if (seconds <= play.sent) return
+  play.sent = seconds
+  // A Blob, because a bare string is sent as text and the server reads JSON.
+  const body = new Blob([JSON.stringify({ id: play.id, path: play.path, seconds })], { type: 'application/json' })
+  navigator.sendBeacon('/api/voice/play', body)
+}
+window.addEventListener('pagehide', report)
+// A phone may drop a page it has put in the background without a word.
+document.addEventListener('visibilitychange', () => document.hidden && report())
+
 let audio: HTMLAudioElement | null = null
 function player(): HTMLAudioElement {
   if (audio) return audio
   const a = new Audio()
   a.preload = 'auto'
-  a.addEventListener('play', () => setState({ playing: true }))
-  a.addEventListener('pause', () => setState({ playing: false }))
-  a.addEventListener('ended', () => setState({ playing: false, at: 0 }))
+  a.addEventListener('play', () => {
+    if (play?.ended) play = { id: crypto.randomUUID(), path: play.path, sent: -1 }
+    setState({ playing: true })
+  })
+  a.addEventListener('pause', () => {
+    report()
+    setState({ playing: false })
+  })
+  a.addEventListener('ended', () => {
+    report()
+    if (play) play.ended = true
+    setState({ playing: false, at: 0 })
+  })
   a.addEventListener('timeupdate', () => setState({ at: a.ended ? 0 : Math.floor(a.currentTime) }))
   a.addEventListener('error', () => setState((s) => ({ playing: false, failed: s.path })))
   return (audio = a)
@@ -60,7 +86,9 @@ function toggle(path: string, url: string): void {
     else a.pause()
     return
   }
+  report()
   a.src = url
+  play = { id: crypto.randomUUID(), path, sent: -1 }
   setState({ path, at: 0, failed: null })
   void a.play().catch(() => {})
 }

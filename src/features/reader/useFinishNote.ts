@@ -79,13 +79,13 @@ export interface NoteFinisher {
   error: string | null
   /** Can a finish start right now, by any route. */
   canFinish: boolean
-  /** Where finishing on a phone sends you: Next Up's own pick. What the card
-   *  and the note reveal underneath themselves. Touch only. */
+  /** Where finishing sends you: Next Up's own pick. On a phone, what the card
+   *  and the note reveal underneath themselves. */
   next: NextCard | null
-  /** Save it. `swiped` finishes land on `next` and can be undone for a moment;
-   *  the desktop form goes back to Next Up as it always did. `via` says which
-   *  control it was, for telling a thrown note from the finish card. Resolves
-   *  true once saved. */
+  /** Save it, then open `next`, or Next Up when there is none. `swiped`
+   *  finishes can be undone for a moment. `via` says which control it was,
+   *  for telling a thrown note from the finish card. Resolves true once
+   *  saved. */
   finish: (interest: number, opts: { swiped: boolean; via: FinishVia }) => Promise<boolean>
   clearError: () => void
   /** Pay this note's coins now, at the moment a swipe is let go, ahead of
@@ -101,7 +101,7 @@ export interface ReadingStats {
   scrollTop: number
 }
 
-export function useFinishNote(note: Note | undefined, touch: boolean, readingStats: () => ReadingStats): NoteFinisher {
+export function useFinishNote(note: Note | undefined, readingStats: () => ReadingStats): NoteFinisher {
   const saveNote = useVault((s) => s.saveNote)
   const getNote = useVault((s) => s.getNote)
   const openNote = useVault((s) => s.openNote)
@@ -129,15 +129,15 @@ export function useFinishNote(note: Note | undefined, touch: boolean, readingSta
   const space = note ? spaceOfPath(path) : null
   const canFinish = tracked && writable && !reviewedToday && !busy && !done
 
-  // What is underneath, on a phone: the note Next Up would pick once this one
-  // is done. The same ranking, not a guess at it, so what is revealed is where
-  // you are taken. This note is excluded because it is about to stop being
+  // What comes after, and is underneath on a phone: the note Next Up would
+  // pick once this one is done, what it unlocks included. The same ranking,
+  // not a guess at it, so what is revealed is where you are taken. This note is excluded because it is about to stop being
   // new; anything already reviewed today because it could not be reviewed.
-  const eligible = touch && tracked && writable && !reviewedToday
+  const eligible = tracked && writable && !reviewedToday
   const next = useMemo<NextCard | null>(() => {
     if (!eligible || !index || !space) return null
-    const r = computeNextUp(index, space)
-    const fresh = r.ranked.find((t) => t.path !== path)
+    const r = computeNextUp(index, space, path)
+    const fresh = r.ranked[0]
     if (fresh) return { path: fresh.path, title: fresh.title, kind: 'new', pending: fresh.pending }
     const again = r.review.find((t) => t.path !== path && t.lastReviewed !== localDay())
     return again ? { path: again.path, title: again.title, kind: 'review', pending: again.pending } : null
@@ -226,10 +226,9 @@ export function useFinishNote(note: Note | undefined, touch: boolean, readingSta
       } else {
         settle()
       }
-      // After a swipe, onto what was revealed underneath — landing there is
-      // keeping a promise the gesture made. The desktop form showed nothing
-      // underneath, and goes back to Next Up as it always did.
-      if (opts.swiped && next) openNote(next.path)
+      // Onto the next note: what the swipe revealed underneath, and what the
+      // desktop's "Next topic" button says it does.
+      if (next) openNote(next.path)
       else if (space) openNote(`Automated Graph/${space}/Next Up.md`)
       else {
         setDone(true)

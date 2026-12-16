@@ -677,3 +677,24 @@ export const voiceovers = pgTable(
   },
   (t) => [index('voiceovers_status_idx').on(t.status, t.queuedAt), index('voiceovers_asker_idx').on(t.asker, t.queuedAt)],
 )
+
+/** One row per play of a recording, and per press on a note that had none
+ *  (voice/log.ts). Exactly one of `userId` and `visitor` is set; `visitor` is
+ *  the same keyed hash as in anonTries. Deleted after 90 days. */
+export const voiceLog = pgTable(
+  'voice_log',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    visitor: text('visitor'),
+    path: text('path').notNull(),
+    /** 'play' or 'request'. */
+    action: text('action').notNull(),
+    /** How far into the recording they got. */
+    seconds: integer('seconds').notNull().default(0),
+    /** Our own listening (usage/internal.ts): shown, but not counted. */
+    internal: boolean('internal').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('voice_log_created_idx').on(t.createdAt)],
+)

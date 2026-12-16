@@ -88,9 +88,10 @@ the control at the end.
    buffer before it responds, which costs one `UPDATE` and is what refills
    the shelf instantly, and then tops the buffer back up with a model call
    under `waitUntil`. See [buffer.md](buffer.md).
-7. Open `Automated Graph/<space>/Next Up.md`. The note is finished; leaving
-   someone at the bottom of it with nothing to do makes them find their own
-   way out.
+7. Open the next note, on a laptop and a phone alike: what Next Up picks once
+   this one counts as read (`computeNextUp(index, space, path)`), so a topic it
+   unlocks is in the running. With none left, open
+   `Automated Graph/<space>/Next Up.md`.
 
 Cancelling writes nothing, and both controls stay usable — the daily cap
 counts reviews, not attempts.

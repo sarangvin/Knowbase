@@ -305,6 +305,30 @@ export function fetchVisitors(): Promise<AdminVisitorsResponse> {
   return api('/api/admin/visitors')
 }
 
+export interface AdminListeningResponse {
+  /** The last 7 days, our own listening left out. */
+  week: { plays: number; listeners: number; signed_in: number; requests: number; seconds: number; heard_pct: number | null }
+  recordings: { ready: number; waiting: number; failed: number; bytes: number }
+  rows: {
+    id: string
+    created_at: string
+    path: string
+    action: 'play' | 'request'
+    seconds: number
+    internal: boolean
+    /** Null for a visitor. */
+    email: string | null
+    visitor: string | null
+    /** Length and state of the recording now. */
+    total: number | null
+    status: string | null
+  }[]
+}
+
+export function fetchListening(): Promise<AdminListeningResponse> {
+  return api('/api/admin/listening')
+}
+
 export interface RetentionCohort {
   week: string
   users: number
