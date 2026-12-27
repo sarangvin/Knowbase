@@ -167,13 +167,19 @@ async function work(job: Job): Promise<void> {
 }
 
 async function firstVersions(): Promise<void> {
-  for (let job; (job = await claimJob('mac', { only: 'first', dozing: await dozing() })); ) await work(job)
+  for (let job; (job = await claimJob('mac', { only: 'first', away: await away() })); ) await work(job)
 }
 
-/** Awake for a moment with the screen off, as a shut laptop is now and then. */
-async function dozing(): Promise<boolean> {
+/** On, but not available (work.ts): awake for a moment with the lid shut, or
+ *  Voicebox is recording something else, which it does one at a time. Asked
+ *  only between our own recordings, so whatever is running is not ours. */
+async function away(): Promise<boolean> {
   const { stdout } = await run('pmset', ['-g', 'systemstate']).catch(() => ({ stdout: 'Graphics' }))
-  return !stdout.includes('Graphics')
+  if (!stdout.includes('Graphics')) return true
+  const tasks = await http(`${VOICEBOX}/tasks/active`)
+    .then((r) => r.json() as Promise<{ generations: unknown[] }>)
+    .catch(() => null)
+  return !!tasks?.generations.length
 }
 
 if (!process.env.BLOB_READ_WRITE_TOKEN) throw new Error('BLOB_READ_WRITE_TOKEN is not set')
@@ -188,7 +194,7 @@ for (;;) {
       const awake = spawn('caffeinate', ['-i', '-w', String(process.pid)])
       awake.on('error', () => {})
       try {
-        for (let job; (job = await claimJob('mac', { dozing: await dozing() })); ) await work(job)
+        for (let job; (job = await claimJob('mac', { away: await away() })); ) await work(job)
       } finally {
         awake.kill()
       }

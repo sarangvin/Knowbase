@@ -12,7 +12,7 @@
    - Two recorders work through the queue, by the rules in
      `backend/src/voice/work.ts`. `worker.ts` runs on the owner's Mac,
      `hp/worker.py` on the HP laptop, which is given a note only when the Mac
-     has left it waiting: asleep, or shut. Both watch `GET /api/voice/queue`,
+     has left it waiting: asleep, shut, or busy with a video's voiceover. Both watch `GET /api/voice/queue`,
      which Vercel answers from its cache until a press clears it.
    - Every note is recorded twice: a **fast** version (LuxTTS) so it can be
      played soon, then a **good** one (Qwen 1.7B) that replaces it. Fast ones

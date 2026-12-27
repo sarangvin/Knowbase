@@ -38,9 +38,10 @@ const HOLD: Record<Worker, string> = { mac: '2 minutes', hp: '25 minutes' }
  *  The Mac looks every 15 seconds, so what is still there after a minute it
  *  has not seen. It would also make the better version within minutes. */
 const HP_AFTER: Record<Take, string> = { fast: '1 minute', good: '15 minutes' }
-/** With its screen off the Mac wakes for only 45 seconds at a time, far too
- *  little to record in. It leaves the work to the HP, unless that is off too. */
-const DOZING_AFTER = '10 minutes'
+/** The Mac can be on and still not available: with its lid shut it wakes for
+ *  only 45 seconds at a time, and a video's voiceover can keep Voicebox busy
+ *  for ten minutes. It leaves the work to the HP, unless that is off too. */
+const AWAY_AFTER = '10 minutes'
 /** Replaced recordings are kept this long, for pages that were already open. */
 const KEEP_OLD = '1 day'
 
@@ -63,8 +64,8 @@ export const outstanding = sql`(${needsFirst} or ${needsBetter})`
 /** The next note for this recorder, now held by it. First versions go before
  *  better ones, and notes somebody pressed play on before ones only lined up.
  *  `only`: just first versions, for looking up from a better one. */
-export async function claimJob(worker: Worker, opts: { only?: 'first'; dozing?: boolean } = {}): Promise<Job | null> {
-  const waited = (take: Take) => (worker === 'hp' ? HP_AFTER[take] : opts.dozing ? DOZING_AFTER : '0 seconds')
+export async function claimJob(worker: Worker, opts: { only?: 'first'; away?: boolean } = {}): Promise<Job | null> {
+  const waited = (take: Take) => (worker === 'hp' ? HP_AFTER[take] : opts.away ? AWAY_AFTER : '0 seconds')
   // The Mac holding anything means it is awake and working through the queue.
   const macBusy = worker === 'hp' ? sql`and not exists (select 1 from voiceovers m where m.worker = 'mac' and m.claimed_until > now())` : sql``
   const better = opts.only ? sql`` : sql`or (${needsBetter} and ready_at < now() - ${waited('good')}::interval)`

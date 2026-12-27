@@ -32,7 +32,12 @@ install)
 </plist>
 EOF
   launchctl bootout "gui/$UID/$label" 2>/dev/null || true
-  launchctl bootstrap "gui/$UID" "$plist"
+  # The old one takes a moment to stop, and until then this is refused.
+  for _ in 1 2 3 4 5; do
+    launchctl bootstrap "gui/$UID" "$plist" 2>/dev/null && break
+    sleep 2
+  done
+  launchctl print "gui/$UID/$label" >/dev/null
   echo "Running. Log: ~/Library/Logs/rabbithole-voiceover.log"
   ;;
 remove)
