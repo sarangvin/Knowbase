@@ -303,7 +303,9 @@ export const draftQueue = pgTable(
     summary: text('summary').notNull().default(''),
     /** Sibling topic titles, for the prompt's sense of where this note sits. */
     siblings: jsonb('siblings').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
-    /** 'grow' | 'onboarding' | 'reconcile' — which path created the job. */
+    /** 'grow' | 'onboarding' | 'highlight' | 'reconcile' |
+     *  'reconcile-onboarding' — which path created the job. The reconcile
+     *  ones never reach the library (onboarding/queue.ts). */
     source: text('source').notNull().default('grow'),
     /** 'pending' → 'running' → 'done' | 'failed'. A 'running' row older than
      *  the stale timeout is reclaimed: that is the killed-invocation case. */

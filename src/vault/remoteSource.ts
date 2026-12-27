@@ -75,7 +75,10 @@ export class RemoteVaultSource implements VaultSource {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content: text, ...context }),
     })
-    if (!res.ok) throw new Error(`Could not save ${path}: ${res.status}`)
+    if (!res.ok) {
+      const reason = await res.json().then((d: { error?: string }) => d.error, () => null)
+      throw new Error(reason ?? `Could not save ${path}: ${res.status}`)
+    }
   }
 
   async assetUrl(path: string): Promise<string> {

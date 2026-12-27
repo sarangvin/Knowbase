@@ -232,6 +232,10 @@ problem is a full shelf sends them away for nothing.
   same space had no `Next Up.md`, and `adoptSpaceInto` returned its path
   regardless — giving the adopter a collection card that opens nothing. It
   falls back to the first topic.
+- **No client text reaches the corpus.** Strangers read the library and it is
+  recorded in the owner's voice. No route accepts library text, the queue
+  builds the library's copy from the job rather than the reader's note, and a
+  reconciled job, whose title and summary came from that note, is not shared.
 - **Nothing personal reaches the corpus.** `asCorpusCopy` is the one
   sanitiser, applied in `contributeToLibrary`, which is the only writer to
   the global vault.

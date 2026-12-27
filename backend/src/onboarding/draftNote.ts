@@ -121,10 +121,25 @@ export async function draftOne(
   space: string,
   item: DraftRequestItem,
   siblings: string[],
+  userId?: string,
+  source?: string,
+): Promise<string | null> {
+  const fill = await draftBody(apiKey, model, space, item, siblings, userId, source)
+  return fill && fill(item.placeholder)
+}
+
+/** The draft itself, as a function that puts it into a placeholder, for a
+ *  caller with more than one copy to fill (onboarding/queue.ts). */
+export async function draftBody(
+  apiKey: string,
+  model: string,
+  space: string,
+  item: Omit<DraftRequestItem, 'placeholder'>,
+  siblings: string[],
   /** Whose quota the call is spent on, for the usage figures in admin. */
   userId?: string,
   source = 'draft-note',
-): Promise<string | null> {
+): Promise<((placeholder: string) => string) | null> {
   const others = siblings.filter((t) => t !== item.title)
   const user = `Overall subject: "${space}"
 Subtopic to write about: "${item.title}"
@@ -162,7 +177,6 @@ Write the first-draft study note for "${item.title}" as specified.`
             })
             .filter((x) => x.q)
         : []
-      const filled = fillPlaceholder(item.placeholder, overview, strings(parsed.key_points), questions)
       // Study material for flashcards and the quiz, from the same call. The
       // question texts are what fillPlaceholder wrote, so the quiz items key
       // to them exactly. A draft with none still stands: the backfill picks
@@ -170,7 +184,11 @@ Write the first-draft study note for "${item.title}" as specified.`
       const written = questions.map((q) => sanitizeInline(q.q))
       const terms = cleanTerms(parsed.terms, item.title)
       const quiz = quizFromModel(parsed.quiz, written)
-      return terms.length || quiz.length ? writeStudy(filled, { terms, quiz }) : filled
+      const keyPoints = strings(parsed.key_points)
+      return (placeholder) => {
+        const filled = fillPlaceholder(placeholder, overview, keyPoints, questions)
+        return terms.length || quiz.length ? writeStudy(filled, { terms, quiz }) : filled
+      }
     } catch (err) {
       console.warn(`[draft-notes] "${item.title}" attempt ${attempt + 1} failed:`, err)
     }

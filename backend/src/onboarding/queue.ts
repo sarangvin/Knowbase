@@ -21,9 +21,11 @@ import { db } from '../db/client.js'
 import { draftQueue, notes, onboardingJobs } from '../db/schema.js'
 import { primaryModel } from '../llm/models.js'
 import { timeoutFor } from '../llm/meter.js'
-import { draftOne } from './draftNote.js'
+import { draftBody } from './draftNote.js'
+import { buildTopicNote } from './notePlan.js'
 import { SPACE_ROOT, contributeToLibrary } from '../vault/spaces.js'
-import { isHidden } from '../vault/hidden.js'
+import { isHidden, prereqTitles } from '../vault/hidden.js'
+import { frontmatterNumber } from '../vault/frontmatter.js'
 
 /** Notes drafted per drain, in sequence.
  *
@@ -160,6 +162,7 @@ interface ClaimedRow {
   title: string
   summary: string
   siblings: string[]
+  source: string
   attempts: number
 }
 
@@ -218,11 +221,11 @@ async function claim(n: number): Promise<ClaimedRow[]> {
       -- Within each class it is still oldest-first, so this starves nothing;
       -- it only reorders between classes, and onboarding is a burst that
       -- drains.
-      ORDER BY (q.source = 'onboarding') DESC, q.created_at
+      ORDER BY (q.source IN ('onboarding', 'reconcile-onboarding')) DESC, q.created_at
       LIMIT ${n}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING id, user_id, vault_id, path, space, title, summary, siblings, attempts
+    RETURNING id, user_id, vault_id, path, space, title, summary, siblings, source, attempts
   `)
   const rows = (res as unknown as { rows?: Record<string, unknown>[] }).rows ?? (res as unknown as Record<string, unknown>[])
   return (rows ?? []).map((r) => ({
@@ -234,8 +237,35 @@ async function claim(n: number): Promise<ClaimedRow[]> {
     title: String(r.title),
     summary: String(r.summary ?? ''),
     siblings: Array.isArray(r.siblings) ? (r.siblings as string[]) : [],
+    source: String(r.source),
     attempts: Number(r.attempts ?? 1),
   }))
+}
+
+/**
+ * The placeholder to fill for the library's copy, or null if this note does
+ * not go there.
+ *
+ * Never the reader's own note with the draft added: they can type anything
+ * into it, and the library is read by strangers and spoken in the owner's
+ * voice. It is built again from the job, which the server planned. A
+ * reconciled job was not planned: its title and summary were read back out
+ * of the reader's note, so that one stays theirs.
+ */
+function libraryPlaceholder(job: ClaimedRow, own: string): string | null {
+  if (job.source.startsWith('reconcile')) return null
+  const planned = new Set(job.siblings)
+  return buildTopicNote(
+    job.title,
+    {
+      title: job.title,
+      summary: job.summary,
+      prerequisites: prereqTitles(own).filter((t) => planned.has(t)),
+      interest: Math.min(5, Math.max(1, frontmatterNumber(own, 'interest', 3))),
+    },
+    null,
+    { pending: true, hidden: isHidden(own) },
+  )
 }
 
 /** Google's 429, or a quota message. Distinguished from a real failure
@@ -322,16 +352,16 @@ export async function drainQueue(limit = BATCH, deadline?: number): Promise<Drai
           continue
         }
 
-        const content = await draftOne(
+        const fill = await draftBody(
           apiKey,
           model,
           job.space,
-          { path: job.path, title: job.title, summary: job.summary, placeholder: existing[0].content },
+          { path: job.path, title: job.title, summary: job.summary },
           job.siblings,
           job.userId,
           'queue-draft',
         )
-        if (!content) throw new Error('draft returned nothing')
+        if (!fill) throw new Error('draft returned nothing')
 
         // Re-check under the write: the draft call takes seconds, and the
         // user may have opened and edited the note during them.
@@ -345,12 +375,14 @@ export async function drainQueue(limit = BATCH, deadline?: number): Promise<Drai
           continue
         }
 
+        const content = fill(still[0].content)
         await db
           .update(notes)
           .set({ content, sizeBytes: Buffer.byteLength(content, 'utf8'), mtime: new Date() })
           .where(and(eq(notes.vaultId, job.vaultId), eq(notes.path, job.path)))
         await finish(job.id, 'done')
-        finished.push({ path: job.path, content })
+        const shared = libraryPlaceholder(job, still[0].content)
+        if (shared) finished.push({ path: job.path, content: fill(shared) })
         out.drafted++
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
@@ -472,7 +504,7 @@ export async function reconcileQueue(): Promise<number> {
           // Hidden notes are the growth buffer, never part of a first
           // collection — so a visible stub in a space that was onboarded is
           // one of that plan's own notes, whatever put it back on the floor.
-          source: onboarded.has(space) && !isHidden(n.content) ? 'onboarding' : 'reconcile',
+          source: onboarded.has(space) && !isHidden(n.content) ? 'reconcile-onboarding' : 'reconcile',
         })
       }
     }

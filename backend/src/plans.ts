@@ -51,7 +51,24 @@ export interface PlanLimits {
    *  looked at costs nothing and is never counted. */
   imagesToStart: number
   imagesPerDay: number
+  /** The most the reader may save (vault/saveNote.ts). */
+  storage: StorageLimits
 }
+
+/** Never UNLIMITED: the whole database is 0.5 GB, shared by everybody. */
+export interface StorageLimits {
+  noteBytes: number
+  vaultBytes: number
+  notes: number
+}
+
+// Far above real use: in December 2026 the biggest personal note was 9 KB,
+// and the biggest vault 1.3 MB in 237 notes. Pro has unlimited collections,
+// so it needs the room; Max at its limit is still a tenth of the database.
+// A note has to stay well under the 2 MB request limit in app.ts.
+const FREE_STORAGE: StorageLimits = { noteBytes: 200_000, vaultBytes: 10_000_000, notes: 5_000 }
+const PRO_STORAGE: StorageLimits = { noteBytes: 500_000, vaultBytes: 25_000_000, notes: 12_500 }
+const MAX_STORAGE: StorageLimits = { noteBytes: 1_000_000, vaultBytes: 50_000_000, notes: 25_000 }
 
 const PLANS: Record<string, PlanLimits> = {
   // An account nobody has approved yet. This tier replaced the approval gate:
@@ -78,6 +95,7 @@ const PLANS: Record<string, PlanLimits> = {
     highlightsPerDay: 1,
     imagesToStart: 5,
     imagesPerDay: 2,
+    storage: FREE_STORAGE,
   },
   free: {
     activeCollections: 5,
@@ -99,6 +117,7 @@ const PLANS: Record<string, PlanLimits> = {
     highlightsPerDay: 1,
     imagesToStart: 5,
     imagesPerDay: 2,
+    storage: FREE_STORAGE,
   },
   pro: {
     activeCollections: UNLIMITED,
@@ -117,6 +136,7 @@ const PLANS: Record<string, PlanLimits> = {
     highlightsPerDay: 10,
     imagesToStart: 0,
     imagesPerDay: 40,
+    storage: PRO_STORAGE,
   },
   // Everything Pro has, and the features that cost real money per use —
   // checking sources again now, search grounding when it goes live.
@@ -133,6 +153,7 @@ const PLANS: Record<string, PlanLimits> = {
     highlightsPerDay: 20,
     imagesToStart: 0,
     imagesPerDay: 100,
+    storage: MAX_STORAGE,
   },
 }
 

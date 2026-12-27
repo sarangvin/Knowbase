@@ -13,7 +13,7 @@
 //     it limited very little.
 import { and, eq, gt, sql } from 'drizzle-orm'
 import { db } from '../db/client.js'
-import { collectionStarts, usageEvents } from '../db/schema.js'
+import { collectionStarts, usageEvents, users } from '../db/schema.js'
 import { NEW_ACCOUNTS_DAILY_MODEL_CALLS } from '../plans.js'
 import { SINCE_QUOTA_RESET } from './quotaWindow.js'
 
@@ -45,20 +45,45 @@ export async function notesGrownLast24h(userId: string): Promise<number> {
   return r?.n ?? 0
 }
 
-/** Ask AI messages in the last 24 hours. */
-export async function askAiLast24h(userId: string): Promise<number> {
-  const [r] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(usageEvents)
-    .where(
-      and(
-        eq(usageEvents.userId, userId),
-        eq(usageEvents.eventType, 'llm_call'),
-        sql`${usageEvents.metadata}->>'source' = 'ask-ai'`,
-        gt(usageEvents.createdAt, WINDOW),
-      ),
-    )
-  return r?.n ?? 0
+/** Take one of the reader's Ask AI messages for the last 24 hours, or null if
+ *  they are spent. Returns the usage row to complete with settleAskAi.
+ *
+ *  Recorded before the call, holding the account's row: counted afterwards,
+ *  messages sent at the same moment all saw the same count and all passed. */
+export async function reserveAskAi(userId: string, limit: number): Promise<number | null> {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update')
+    const [r] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(usageEvents)
+      .where(
+        and(
+          eq(usageEvents.userId, userId),
+          eq(usageEvents.eventType, 'llm_call'),
+          sql`${usageEvents.metadata}->>'source' = 'ask-ai'`,
+          gt(usageEvents.createdAt, WINDOW),
+        ),
+      )
+    if (r.n >= limit) return null
+    const [row] = await tx
+      .insert(usageEvents)
+      .values({ userId, eventType: 'llm_call', metadata: { source: 'ask-ai' } })
+      .returning({ id: usageEvents.id })
+    return row.id
+  })
+}
+
+/** Fill in what the call turned out to be. Best-effort, like logUsageEvent. */
+export async function settleAskAi(
+  id: number,
+  call: Pick<typeof usageEvents.$inferInsert, 'provider' | 'model' | 'inputTokens' | 'outputTokens' | 'latencyMs'>,
+  metadata: Record<string, unknown> = {},
+): Promise<void> {
+  try {
+    await db.update(usageEvents).set({ ...call, metadata: { source: 'ask-ai', ...metadata } }).where(eq(usageEvents.id, id))
+  } catch (err) {
+    console.error('Failed to complete the Ask AI usage row', err)
+  }
 }
 
 /** Model calls made for every not-yet-approved account together since the

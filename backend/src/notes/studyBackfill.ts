@@ -122,12 +122,20 @@ async function writeInto(row: Row, data: StudyData): Promise<boolean> {
   return true
 }
 
-/** The same note elsewhere that already has study data, keyed by path and
+interface Twin {
+  context: string
+  data: StudyData
+}
+
+/** The library's copy of a note, when it already has study data, keyed by path and
  *  checked by its text — a copy only when what the data was written from is
  *  what this note says. */
-function twinIndex(all: Row[]): Map<string, { context: string; data: StudyData }[]> {
-  const byPath = new Map<string, { context: string; data: StudyData }[]>()
+function twinIndex(all: Row[]): Map<string, Twin[]> {
+  const byPath = new Map<string, Twin[]>()
   for (const r of all) {
+    // Only the library's. A reader can edit the study data in their own note,
+    // and that must not reach the library or anybody else.
+    if (r.kind !== 'global') continue
     const data = storedOf(r.content)
     if (!data) continue
     const list = byPath.get(r.path) ?? []

@@ -169,9 +169,8 @@ export function asCorpusCopy(content: string): string {
  *  including anything the owner has curated — is never modified. Returns how
  *  many were actually added.
  *
- *  Shared by POST /api/vaults/library/contribute (which validates untrusted
- *  client input first) and the onboarding pipeline, which contributes what it
- *  just generated. Contributing is always a side benefit: callers treat a
+ *  Called only by the server's own generation, with text it wrote itself.
+ *  Never pass it anything a client sent or a reader can edit. Contributing is always a side benefit: callers treat a
  *  failure here as nothing to report, since the user's own notes are already
  *  saved by the time this runs.
  *

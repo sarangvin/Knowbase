@@ -8,9 +8,10 @@
 //   • the owner's own curated vault, edited through the owner-only /global/*
 //     routes below;
 //   • a reuse corpus — /library/spaces lists what has already been written,
-//     /mine/adopt copies a space into a user's own vault, and /library/
-//     contribute adds newly generated drafts. Users never see it directly;
-//     they get their own copy or nothing.
+//     and /mine/adopt copies a space into a user's own vault. Only the
+//     server adds to it (contributeToLibrary), and only text it generated:
+//     visitors read the library and it is recorded in the owner's voice, so
+//     no route may accept library text from a client.
 import { maybeGraduate, maybeGrantFirstLessonBonus } from '../usage/streak.js'
 import { waitUntil } from '@vercel/functions'
 import { Router, type Request, type Response } from 'express'
@@ -32,7 +33,9 @@ import { ANON_LIMITS } from '../plans.js'
 import { ipOf } from './try.js'
 import { frontmatterValue } from '../vault/frontmatter.js'
 import { isSkippedNote } from '../vault/skipped.js'
-import { SPACE_ROOT, spaceOf, normalizeTopic, getOrCreatePersonalVaultId, getGlobalVaultId, adoptSpaceInto, contributeToLibrary, archivedSpaces, setSpaceArchived, deleteSpace } from '../vault/spaces.js'
+import { limitsFor, tierOf } from '../plans.js'
+import { saveOwnNote } from '../vault/saveNote.js'
+import { SPACE_ROOT, spaceOf, normalizeTopic, getOrCreatePersonalVaultId, getGlobalVaultId, adoptSpaceInto, archivedSpaces, setSpaceArchived, deleteSpace } from '../vault/spaces.js'
 
 export const vaultsRouter = Router()
 // The library listing is public, registered ahead of requireAuth: the landing
@@ -302,25 +305,17 @@ vaultsRouter.put('/mine/note', asyncHandler(async (req, res) => {
   }
 
   const vaultId = await getOrCreatePersonalVaultId(req.user!.id)
-  const sizeBytes = Buffer.byteLength(content, 'utf8')
 
   // Read the previous body before overwriting it, so a completion can be
   // told from any other save. A review is not a distinct request — the
   // client writes the whole note either way — so the only place the event
   // exists is the difference between these two strings.
-  const [before] = await db
-    .select({ content: notes.content })
-    .from(notes)
-    .where(and(eq(notes.vaultId, vaultId), eq(notes.path, path)))
-    .limit(1)
-
-  await db
-    .insert(notes)
-    .values({ vaultId, path, content, sizeBytes, mtime: new Date() })
-    .onConflictDoUpdate({
-      target: [notes.vaultId, notes.path],
-      set: { content, sizeBytes, mtime: new Date() },
-    })
+  const saved = await saveOwnNote(vaultId, path, content, limitsFor(req.user!.role === 'owner' ? 'max' : tierOf(req.user!)).storage)
+  if ('error' in saved) {
+    res.status(413).json({ error: saved.error })
+    return
+  }
+  const before = saved.before
   res.status(204).end()
   void logUsageEvent({ userId: req.user!.id, eventType: 'note_write', metadata: { vault: 'personal', path } })
 
@@ -330,7 +325,7 @@ vaultsRouter.put('/mine/note', asyncHandler(async (req, res) => {
   // also an Obsidian vault people read — so the note itself can never say
   // *when* today a topic was finished. This event can, and it is the only
   // record of the moment that exists.
-  const was = before ? frontmatterValue(before.content, 'last_reviewed') : null
+  const was = before != null ? frontmatterValue(before, 'last_reviewed') : null
   const now = frontmatterValue(content, 'last_reviewed')
   // An undo puts last_reviewed back, which would otherwise read as a new
   // finish on the earlier date below.
@@ -515,62 +510,6 @@ vaultsRouter.post('/mine/adopt', asyncHandler(async (req, res) => {
 
   res.json({ adopted: result.adopted, skipped: result.skipped, openPath: result.openPath })
   void logUsageEvent({ userId: req.user!.id, eventType: 'vault_sync', metadata: { adopted: space } })
-}))
-
-const MAX_CONTRIBUTION_NOTES = 40
-const MAX_CONTRIBUTION_BYTES = 512 * 1024
-
-/** Add freshly generated drafts to the corpus.
- *
- * This is the one place a non-owner writes to the global vault, so it is
- * insert-only: onConflictDoNothing means an existing note — including
- * anything the owner has curated — can never be modified or replaced through
- * here. The worst a caller can do is add a path nobody was using, which the
- * owner can delete from the global-edit view.
- *
- * Only AI-drafted content is sent (see the client), captured at creation
- * before the user has edited anything, so nothing anyone considers private
- * passes through this route. */
-vaultsRouter.post('/library/contribute', asyncHandler(async (req, res) => {
-  const raw = req.body?.entries
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_CONTRIBUTION_NOTES) {
-    res.status(400).json({ error: `body.entries must be 1-${MAX_CONTRIBUTION_NOTES} notes` })
-    return
-  }
-
-  const entries: { path: string; content: string }[] = []
-  let total = 0
-  for (const e of raw) {
-    if (typeof e?.path !== 'string' || typeof e?.content !== 'string') {
-      res.status(400).json({ error: 'each entry needs a string path and content' })
-      return
-    }
-    let path: string
-    try {
-      path = validateVaultPath(e.path)
-    } catch (err) {
-      res.status(400).json({ error: err instanceof PathError ? err.message : 'invalid path' })
-      return
-    }
-    // Confine contributions to the generated-space layout. Without this a
-    // caller could drop a file anywhere in the owner's vault, including over
-    // a path the owner intends to use later.
-    if (!spaceOf(path)) {
-      res.status(400).json({ error: `contributions must live under ${SPACE_ROOT}<space>/` })
-      return
-    }
-    total += Buffer.byteLength(e.content, 'utf8')
-    if (total > MAX_CONTRIBUTION_BYTES) {
-      res.status(413).json({ error: 'contribution too large' })
-      return
-    }
-    entries.push({ path, content: e.content })
-  }
-
-  // Returns 0 when the corpus doesn't exist yet, which is not an error the
-  // user caused or can fix — their own notes are already saved either way.
-  const added = await contributeToLibrary(entries)
-  res.json({ added, skipped: entries.length - added })
 }))
 
 // ── Owner-only: editing the raw global vault directly ───────────────────────
