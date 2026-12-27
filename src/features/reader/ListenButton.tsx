@@ -1,6 +1,7 @@
 // "Listen", beside a note's Description: the note read out in the owner's
 // voice. A note with no recording is queued when this is pressed, with the
-// note after it, and recorded on the owner's laptop (backend/src/voice/).
+// note after it, and recorded on the owner's laptops (backend/src/voice/): a
+// quick version first, replaced by a better one soon after.
 //
 // One player for the whole app, kept outside React: the button sits inside
 // rendered markdown, which is rebuilt whenever the note changes (its picture
@@ -27,7 +28,8 @@ interface Store {
 const useListen = create<Store>(() => ({ voices: {}, path: null, playing: false, at: 0, failed: null }))
 const { setState, getState } = useListen
 
-const POLL_MS = 20_000
+/** Short, because a first version takes well under a minute to make. */
+const POLL_MS = 6_000
 
 /** The play being logged (backend/src/voice/log.ts): started when a note is
  *  put in the player, and reported again as it pauses, ends or is left. */
@@ -52,6 +54,8 @@ function player(): HTMLAudioElement {
   a.preload = 'auto'
   a.addEventListener('play', () => {
     if (play?.ended) play = { id: crypto.randomUUID(), path: play.path, sent: -1 }
+    // Now, not only when it stops: the recording is not replaced meanwhile.
+    report()
     setState({ playing: true })
   })
   a.addEventListener('pause', () => {
@@ -64,7 +68,13 @@ function player(): HTMLAudioElement {
     setState({ playing: false, at: 0 })
   })
   a.addEventListener('timeupdate', () => setState({ at: a.ended ? 0 : Math.floor(a.currentTime) }))
-  a.addEventListener('error', () => setState((s) => ({ playing: false, failed: s.path })))
+  a.addEventListener('error', () => {
+    const { path } = getState()
+    setState({ playing: false, failed: path })
+    // On a page left open for days it may have been replaced and deleted.
+    // Pressing again plays the new one.
+    if (path) void load(path)
+  })
   return (audio = a)
 }
 

@@ -1,10 +1,10 @@
 // Listening to a note, in the owner's own voice.
 //
-// The voice runs in the Voicebox app on the owner's laptop, so nothing here
-// makes audio. Pressing play on a note that has no recording puts it in a
-// queue (`voiceovers`), along with the note after it; the laptop works through
-// the queue (worker.ts), uploads each recording to Vercel Blob and writes its
-// address back. After that everybody who presses play on the note hears it.
+// The voice runs on the owner's laptops, so nothing here makes audio. Pressing
+// play on a note that has no recording puts it in a queue (`voiceovers`), along
+// with the note after it; the laptops work through the queue (work.ts), each
+// recording goes to Vercel Blob and its address into the row. After that
+// everybody who presses play on the note hears it.
 //
 // Only library notes, and always the library's text, never the reader's copy:
 // otherwise anybody could type words into a note and have them spoken in the
@@ -16,6 +16,7 @@ import { notes, voiceovers } from '../db/schema.js'
 import { isPending, titleOf } from '../vault/hidden.js'
 import { getGlobalVaultId } from '../vault/spaces.js'
 import { scriptOf } from './script.js'
+import { misread, outstanding } from './work.js'
 
 /** Recordings one reader can queue in 24 hours. Each press can queue two. */
 const PER_READER = 20
@@ -35,9 +36,10 @@ export type Voice =
   | { status: 'rendering'; minutes: number }
   | { status: 'ready'; url: string; seconds: number }
 
-/** Voicebox takes about this long for each character of script (measured on
- *  the M5), so a reader can be told roughly how long is left. */
-const SECONDS_PER_CHAR = 0.2
+/** About how long each laptop takes for a character of script, so a reader can
+ *  be told roughly how long is left. Measured on both; the HP's first figure
+ *  includes loading the model. */
+const SECONDS_PER_CHAR = { mac: { fast: 0.02, good: 0.2 }, hp: { fast: 0.16, good: 2 } }
 
 /** What would be read out for each of these notes, for those that can be. */
 async function scriptsFor(paths: string[]): Promise<Map<string, string>> {
@@ -62,11 +64,12 @@ function view(script: string | undefined, row: Row | undefined): Voice {
   if (!script) return { status: 'unavailable' }
   if (!row || row.script !== script) return { status: 'none' }
   if (row.status === 'ready' && row.url) return { status: 'ready', url: row.url, seconds: row.seconds ?? 0 }
-  const spent = (Date.now() - (row.startedAt ?? row.queuedAt).getTime()) / 1000
-  // Far longer than any takes: the laptop went to sleep on it, and nobody
-  // knows when it will be back.
-  if (row.status === 'rendering' && spent < 45 * 60) {
-    const left = script.length * SECONDS_PER_CHAR - spent
+  // A claim that ran out: the laptop went to sleep on it, and nobody knows
+  // when it or the other one will be back.
+  if (row.status === 'rendering' && row.claimedUntil && row.claimedUntil.getTime() > Date.now()) {
+    const spent = (Date.now() - (row.startedAt ?? row.queuedAt).getTime()) / 1000
+    const rate = SECONDS_PER_CHAR[row.worker === 'hp' ? 'hp' : 'mac'][misread(row.error) ? 'good' : 'fast']
+    const left = script.length * rate - spent
     return { status: 'rendering', minutes: Math.max(1, Math.ceil(left / 60)) }
   }
   return { status: row.status === 'failed' ? 'failed' : 'queued' }
@@ -101,13 +104,13 @@ export async function askForVoice(asker: string, path: string, next: string | nu
     const asked = p === path
     if (room > 0) {
       // Queues it only if it is new, its text has changed, or it failed a
-      // while ago. `url` is kept, so the worker can delete the old recording.
+      // while ago. `url` is kept, so the old recording can be deleted.
       const fresh = await db
         .insert(voiceovers)
         .values({ path: p, script, asked, asker })
         .onConflictDoUpdate({
           target: voiceovers.path,
-          set: { script, asked, asker, status: 'queued', attempts: 0, error: null, queuedAt: sql`now()`, startedAt: null },
+          set: { script, asked, asker, status: 'queued', attempts: 0, error: null, queuedAt: sql`now()`, startedAt: null, claim: null, claimedUntil: null },
           setWhere: sql`${voiceovers.script} <> excluded.script
             or (${voiceovers.status} = 'failed' and ${voiceovers.queuedAt} < ${RETRY_FAILED})`,
         })
@@ -125,12 +128,13 @@ export async function askForVoice(asker: string, path: string, next: string | nu
   return now.status === 'none' ? { status: 'full' } : now
 }
 
-/** Changes whenever something is added to the queue, and is null when it is
- *  empty. Says nothing about what is in it: anybody can read this. */
+/** Changes whenever something is added to the queue, and is null when there is
+ *  nothing left to record, better versions included. Says nothing about what
+ *  is in it: anybody can read this. */
 export async function queueMark(): Promise<string | null> {
   const [row] = await db
     .select({ at: sql<string | null>`max(extract(epoch from ${voiceovers.queuedAt}))::text` })
     .from(voiceovers)
-    .where(eq(voiceovers.status, 'queued'))
+    .where(outstanding)
   return row?.at ?? null
 }

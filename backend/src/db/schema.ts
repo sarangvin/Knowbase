@@ -649,8 +649,8 @@ export const imageSearches = pgTable(
 
 /**
  * One row per library note somebody asked to hear (voice/voiceovers.ts): the
- * queue the owner's laptop works through (voice/worker.ts), and where each
- * finished recording is. The audio itself is in Vercel Blob.
+ * queue the recorders work through (voice/work.ts), and where each finished
+ * recording is. The audio itself is in Vercel Blob.
  */
 export const voiceovers = pgTable(
   'voiceovers',
@@ -669,8 +669,18 @@ export const voiceovers = pgTable(
     attempts: integer('attempts').notNull().default(0),
     error: text('error'),
     url: text('url'),
+    /** Which model made the recording at `url`: 'fast', to be replaced, or
+     *  'good'. */
+    take: text('take'),
+    /** The recording `url` replaced, deleted a day later. */
+    oldUrl: text('old_url'),
     seconds: integer('seconds'),
     bytes: integer('bytes'),
+    /** The recorder working on it, 'mac' or 'hp', and until when it may. A
+     *  'ready' note is also claimed, while its better version is made. */
+    claim: uuid('claim'),
+    worker: text('worker'),
+    claimedUntil: timestamp('claimed_until', { withTimezone: true }),
     queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp('started_at', { withTimezone: true }),
     readyAt: timestamp('ready_at', { withTimezone: true }),

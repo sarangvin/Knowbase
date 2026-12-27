@@ -12,8 +12,9 @@ export type Listener = { userId: string } | { visitor: string }
 
 const KEEP_DAYS = 90
 
-/** `id` is made by the browser for each play, and sent again with a higher
- *  `seconds` when it pauses, ends or is left. Only for notes with a recording,
+/** `id` is made by the browser for each play, and sent as it starts, then again
+ *  with a higher `seconds` when it pauses, ends or is left. The first is how
+ *  work.ts knows not to replace a recording somebody is hearing. Only for notes with a recording,
  *  and only the listener who started a play can add to it. */
 export async function logPlay(who: Listener, id: string, path: string, seconds: number): Promise<void> {
   try {

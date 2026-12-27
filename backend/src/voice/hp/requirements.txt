@@ -1,0 +1,15 @@
+# What worker.py needs on the HP laptop, in a venv of its own (Python 3.10).
+# torch and onnxruntime are held back: newer builds need a newer Microsoft C++
+# runtime than that Windows has, and fail with "DLL initialization failed".
+--find-links https://k2-fsa.github.io/icefall/piper_phonemize.html
+torch==2.8.0
+torchaudio==2.8.0
+onnxruntime==1.20.1
+transformers==4.57.3
+qwen-tts==0.1.1
+soundfile
+psutil
+setuptools<81
+piper_phonemize
+linacodec @ https://github.com/ysharma3501/LinaCodec/archive/HEAD.zip
+zipvoice @ https://github.com/ysharma3501/LuxTTS/archive/2f83316ffc177a72c728e28d155f1f683d7906ca.zip

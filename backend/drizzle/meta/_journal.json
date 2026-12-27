@@ -260,6 +260,13 @@
       "when": 1797172800000,
       "tag": "0036_voice_log",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797259200000,
+      "tag": "0037_voice_takes",
+      "breakpoints": true
     }
   ]
 }
