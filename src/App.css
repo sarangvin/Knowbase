@@ -311,6 +311,13 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   line-height: 1.25;
+  /* A single long word has nowhere to wrap, and would be cut mid-letter. */
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+/* Small phones: beside the logo there is no room for even "Economics". */
+@media (max-width: 400px) {
+  .collection-head { flex-direction: column; align-items: flex-start; }
 }
 .collection-card {
   display: block;

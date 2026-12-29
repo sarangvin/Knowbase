@@ -224,7 +224,16 @@ export function GraphView({ focusPath, compact }: { focusPath?: string; compact?
               ctx.textAlign = 'center'
               ctx.textBaseline = 'top'
               ctx.fillStyle = n.id === hover ? muted : faint
-              ctx.fillText(n.label, n.x!, n.y! + r + 2 / globalScale)
+              // A long name on a node near the side would run off the canvas:
+              // slide it back in, as long as the node itself is in view.
+              let x = n.x!
+              const left = fgRef.current?.screen2GraphCoords(0, 0).x
+              const right = fgRef.current?.screen2GraphCoords(size.w, 0).x
+              if (left !== undefined && right !== undefined && x >= left && x <= right) {
+                const half = ctx.measureText(n.label).width / 2 + 4 / globalScale
+                if (half * 2 <= right - left) x = Math.min(Math.max(x, left + half), right - half)
+              }
+              ctx.fillText(n.label, x, n.y! + r + 2 / globalScale)
             }
             ctx.globalAlpha = 1
           }}

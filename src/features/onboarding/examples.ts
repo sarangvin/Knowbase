@@ -28,20 +28,29 @@ export const TOPICS = [
   'Urban planning', 'Statistics', 'Chess openings', 'Sleep science',
 ]
 
+/** How many characters of placeholder the field can show; a longer line is cut
+ *  mid-word ("By"). On a phone the field is the screen less its margins, on
+ *  anything wider it shares its row with the button and is about 250px. */
+function roomFor(screenWidth: number): number {
+  return screenWidth < 560 ? Math.floor((screenWidth - 135) / 8) : 30
+}
+
 /**
- * Three distinct examples, formatted for a placeholder.
+ * Up to three distinct examples that fit the field, formatted for a placeholder.
  *
  * Call this once per mount (a useState initialiser, not inline in render):
  * re-rolling on every keystroke would make the field flicker under the
  * cursor while someone is reading it.
  */
-export function randomTopicPlaceholder(count = 3): string {
+export function randomTopicPlaceholder(count = 3, room = roomFor(window.innerWidth)): string {
   const pool = [...TOPICS]
   const picked: string[] = []
-  for (let i = 0; i < count && pool.length > 0; i++) {
+  const line = (topics: string[]) => `e.g. ${topics.join(', ')}…`
+  while (picked.length < count && pool.length > 0) {
     // Splice from a copy rather than filtering by value: guarantees three
     // *different* topics without relying on the pool having no duplicates.
-    picked.push(...pool.splice(Math.floor(Math.random() * pool.length), 1))
+    const [topic] = pool.splice(Math.floor(Math.random() * pool.length), 1)
+    if (picked.length === 0 || line([...picked, topic]).length <= room) picked.push(topic)
   }
-  return `e.g. ${picked.join(', ')}…`
+  return line(picked)
 }
